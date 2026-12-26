@@ -1,0 +1,17 @@
+# API
+
+Todas as rotas em `/api/orgs` exigem sessão, 2FA quando aplicável, mesma origem e limite de 600 requisições por minuto. Erros: `{ "erro": "texto", "campos": { "campo": "motivo" } }`.
+
+| Rota | Uso |
+|---|---|
+| `GET, POST /api/orgs/:org/r/:recurso` | Listar (`q`, `pagina`, `limite`, filtros) e criar |
+| `GET, PATCH, DELETE /api/orgs/:org/r/:recurso/:id` | Ver, alterar e excluir |
+| `POST /api/orgs/:org/acoes/:acao` | Operações especiais (`src/modules/acoes.ts`) |
+| `GET /api/orgs/:org/indicadores?tipo=` | Dashboards, relatórios, equipe e clientes |
+| `POST /api/orgs/:org/arquivos`, `GET, DELETE .../:id` | Documentos |
+| `GET /api/orgs/:org/exportar/:recurso` | CSV de contatos e oportunidades |
+| `POST /api/auth/:acao` | Login, senha, criação de conta, cadastro por convite, troca de e-mail e 2FA |
+| `POST /api/webhooks/n8n` | Resultado de execuções |
+| `GET /api/saude` | Verificação do servidor |
+
+A equipe interna pode usar `todas` no lugar de `:org`, só para leitura; com `clientes=1`, a lista deixa de fora a organização interna. Nas consultas, `como=cliente` retira o que o cliente não veria. Os recursos e seus campos estão em `src/modules/recursos.ts`.
