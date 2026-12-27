@@ -2,7 +2,7 @@
 import { z } from 'zod';
 import { QUADRO, type Item } from './menus';
 
-export type Painel = { paginas: { id: string; nome?: string }[]; cargos?: { manager?: string; collaborator?: string } };
+export type Painel = { paginas: { id: string; nome?: string; oculta?: boolean }[]; cargos?: { manager?: string; collaborator?: string } };
 /** Mesma página, nomes diferentes nos dois lados. */
 const NO_QUADRO: Record<string, string> = { dashboard: 'geral', equipe: 'pessoas', suporte: 'chamados' };
 /** Só entram quando alguém escolhe: quem não personalizou continua como estava. */
@@ -15,8 +15,8 @@ const NA_BARRA = 7;
 export const PAGINAS: (readonly [id: string, nome: string, icone: string])[] = [['hoje', 'Hoje', 'sol'], ['dashboard', 'Página inicial', 'painel'], ['agenda', 'Agenda', 'agenda'], ['pacientes', 'Pacientes', 'pessoa'], ['crm', 'CRM Comercial', 'funil'], ['conversas', 'Conversas', 'chat'], ['tarefas', 'Tarefas e projetos', 'tarefa'], ['automacoes', 'Automações', 'raio'], ['relatorios', 'Relatórios', 'graf'], ['documentos', 'Documentos', 'doc'], ['equipe', 'Minha equipe', 'equipe'], ['suporte', 'Suporte', 'ajuda'], ['integracoes', 'Integrações', 'plug']];
 const nome = z.string().trim().max(24, 'Máximo de 24 caracteres');
 export const ESQUEMA = z.strictObject({
-  paginas: z.array(z.strictObject({ id: z.string().refine((v) => PAGINAS.some((p) => p[0] === v), 'Página inválida'), nome: nome.optional() })).min(1, 'Escolha pelo menos uma página').max(PAGINAS.length)
-    .refine((v) => new Set(v.map((p) => p.id)).size === v.length, 'Página repetida').transform((v) => v.map((p) => (p.nome ? p : { id: p.id }))),
+  paginas: z.array(z.strictObject({ id: z.string().refine((v) => PAGINAS.some((p) => p[0] === v), 'Página inválida'), nome: nome.optional(), oculta: z.boolean().optional() })).min(1, 'Escolha pelo menos uma página').max(PAGINAS.length)
+    .refine((v) => new Set(v.map((p) => p.id)).size === v.length, 'Página repetida').transform((v) => v.map((p) => ({ id: p.id, ...(p.nome ? { nome: p.nome } : {}), ...(p.oculta ? { oculta: true } : {}) }))),
   cargos: z.strictObject({ manager: nome.optional(), collaborator: nome.optional() }).optional(),
 });
 /** Clínicas e outros negócios por horário marcado: a agenda e os formulários falam em paciente. */
@@ -24,9 +24,11 @@ export const temPacientes = (p?: Painel | null) => !!p?.paginas.some((x) => x.id
 
 export function menuDoCliente(menu: Item[], painel: Painel | null, pode: Record<string, unknown>): Item[] {
   const livre = menu.filter((m) => !m[3] || pode[m[3]]); if (!painel) return livre.filter((m) => !OPCIONAIS.includes(m[0]));
-  const doPainel = painel.paginas.flatMap((p) => { const m = livre.find((x) => x[0] === p.id); return m ? [[m[0], p.nome ?? m[1], m[2], m[3], m[4]] as Item] : []; });
+  const doPainel = paginasVisiveis(painel).flatMap((p) => { const m = livre.find((x) => x[0] === p.id); return m ? [[m[0], p.nome ?? m[1], m[2], m[3], m[4]] as Item] : []; });
   let n = 0; return [...doPainel.map((m): Item => (m[4] === 'barra' && ++n > NA_BARRA ? [m[0], m[1], m[2], m[3], 'perfil'] : m)), ...livre.filter((m) => FIXAS.includes(m[0]))];
 }
+/** "Oculta" foi escondida pelo próprio cliente: some do menu dele e continua no quadro do admin. */
+export const paginasVisiveis = (p: Painel) => p.paginas.filter((x) => !x.oculta);
 /** A página pedida pelo endereço. Página que não faz parte do quadro não existe; sem permissão, a tela explica. */
 export function abrirPagina(menu: Item[], painel: Painel | null, pode: Record<string, unknown>, pedida?: string) {
   const vistas = menuDoCliente(menu, painel, pode); if (!pedida) { const item = vistas.find((m) => m[4] === 'barra') ?? vistas[0]; return item ? { item, negado: false } : null; }

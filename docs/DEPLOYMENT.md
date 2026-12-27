@@ -65,7 +65,7 @@ Depois, em Settings > Code security, ligue **Dependabot alerts**. Mantenha a ver
 
 Limites na Vercel:
 
-- Envio de arquivos: até cerca de 4,5 MB, em vez dos 20 MB do servidor próprio.
+- Envio de documentos e relatórios: até cerca de 4,5 MB, em vez dos 20 MB do servidor próprio.
 - Endereços de prévia são recusados ao entrar, porque só `APP_URL` é aceito. É proposital.
 - Confira nos termos da Vercel qual plano permite uso comercial.
 

@@ -4,7 +4,7 @@ import { NextResponse, type NextRequest } from 'next/server';
 export async function proxy(req: NextRequest) {
   const nonce = btoa(crypto.randomUUID()); const dev = process.env.NODE_ENV === 'development';
   const csp = [`default-src 'self'`, `script-src 'self' 'nonce-${nonce}' 'strict-dynamic'${dev ? ` 'unsafe-eval'` : ''}`, `style-src 'self' 'unsafe-inline'`, `img-src 'self' data: blob:`,
-    `font-src 'self'`, `connect-src 'self'${dev ? ' ws:' : ''}`, `object-src 'none'`, `base-uri 'self'`, `form-action 'self'`, `frame-ancestors 'none'`].join('; ');
+    `font-src 'self'`, `worker-src 'self'`, `connect-src 'self'${dev ? ' ws:' : ''}`, `object-src 'none'`, `base-uri 'self'`, `form-action 'self'`, `frame-ancestors 'none'`].join('; ');
   const cab = new Headers(req.headers); cab.set('x-nonce', nonce); cab.set('content-security-policy', csp);
   let res = NextResponse.next({ request: { headers: cab } });
   if (process.env.MANUTENCAO === 'sim') { if (req.nextUrl.pathname.startsWith('/api')) return NextResponse.json({ erro: 'Sistema em manutenção.' }, { status: 503 }); res = NextResponse.rewrite(new URL('/manutencao', req.url), { request: { headers: cab }, status: 503 }); res.headers.set('content-security-policy', csp); return res; }

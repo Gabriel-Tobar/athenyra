@@ -41,7 +41,9 @@ Valores do tema claro. Os do escuro ficam em `:root[data-tema=escuro]`, repetido
 - **Agenda:** mês pequeno e agendas coloridas ao lado; dia, semana, mês e lista no quadro principal. Clicar em um horário vazio cria um evento.
 - **Ver como cliente:** faixa preta fixa em cima, com o nome do cliente e a saída.
 - **Embaixo:** barra flutuante só com ícones. O nome aparece ao passar o mouse ou focar, e sempre existe para leitores de tela.
-- **Clientes:** quadros agrupados em "Precisam de atenção", "Tudo certo" e "Suspensos". Dentro de cada um, seções daquele cliente.
+- **Clientes:** quadros agrupados em "Precisam de atenção", "Tudo certo" e "Suspensos". Dentro de cada um, as seções daquele cliente ficam em uma barra lateral; no tablet e no celular, viram botões em cima. É o único lugar com barra lateral.
+- **Criar:** botão amarelo no topo da área do cliente, com o que aquela pessoa pode criar.
+- **Relatórios:** o mais recente em destaque e os outros em cartões, com filtros de nome, mês e semana. O PDF abre dentro do sistema.
 - **Hoje:** quatro números, as consultas do dia e, ao lado, as filas de quem precisa de mensagem.
 - **Páginas de cada cliente:** ordem e nomes em Personalizar. A barra leva até 7; as demais vão para o menu do perfil. Regras em `src/modules/quadros.ts`.
 - **Modelos:** aba dentro de Clientes.
@@ -53,6 +55,9 @@ Valores do tema claro. Os do escuro ficam em `:root[data-tema=escuro]`, repetido
 - Cantos: botões e seletores redondos, 12px em campos, 22px em painéis, 26px em janelas.
 - Botões e campos com pelo menos 44px de altura; seletores, pelo menos 38px.
 
+- Setas de botões e seletores ficam a pelo menos 14px da borda.
+- **Nunca usar `<select>` do navegador:** toda lista de escolha usa `Seletor`.
+
 ## Movimento
 
 - Página: sai em 0,13s e entra em 0,5s. Janelas têm entrada e saída. Cartões entram em sequência.
@@ -62,7 +67,7 @@ Valores do tema claro. Os do escuro ficam em `:root[data-tema=escuro]`, repetido
 
 ## Componentes
 
-Em `src/componentes`: `ui.tsx` (base), `fundo.tsx`, `lista.tsx` (listas, formulários e conversas), `modulos.tsx` (telas), `paineis.tsx` (início, clientes, automações e pessoas), `casca.tsx` (moldura) , `clinica.tsx` (Hoje, pacientes e avisos), `modelos.tsx` (personalizar e modelos) e `acesso.tsx` (login).
+Em `src/componentes`: `ui.tsx` (base), `fundo.tsx`, `lista.tsx` (listas, formulários e conversas), `modulos.tsx` (telas), `paineis.tsx` (início, clientes, automações e pessoas), `casca.tsx` (moldura), `seletor.tsx` (listas de escolha), `criar.tsx` (menu Criar), `relatorios.tsx` (relatórios e leitor de PDF), `clinica.tsx` (Hoje, pacientes e avisos), `modelos.tsx` (personalizar e modelos) e `acesso.tsx` (login).
 
 ## Textos
 

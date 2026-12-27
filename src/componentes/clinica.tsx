@@ -21,7 +21,7 @@ const Quem = ({ x, quando }: { x: Dado; quando?: string }) => <div className="qu
 
 export function Hoje({ ctx, titulo }: { ctx: Ctx; titulo: string }) {
   const [aba, setAba] = useState('dia'); const [fila, setFila] = useState('confirmar'); const de = useDados(`/api/orgs/${ctx.org}/indicadores?tipo=hoje`); const rec = de.recarregar;
-  const [form, setForm] = useState<{ item?: Dado; inicial?: Dado; tarefa?: string } | null>(null); const [paciente, setPaciente] = useState(false); const edita = !!ctx.pode['agenda.edit'] && !emPrevia(); const [agora, setAgora] = useState(() => Date.now());
+  const [form, setForm] = useState<{ item?: Dado; inicial?: Dado; tarefa?: string } | null>(null); const [paciente, setPaciente] = useState(false); const edita = !!ctx.pode['agenda.edit']; const [agora, setAgora] = useState(() => Date.now());
   useEffect(() => { const r = setInterval(() => { setAgora(Date.now()); rec(); }, 120_000); return () => clearInterval(r); }, [rec]);
   const mudar = (x: Dado, status: string) => async () => { await api(`/api/orgs/${ctx.org}/r/consultas/${x.id}`, 'PATCH', { status }); avisar(`${x.paciente ?? t('Consulta')}: ${t(SITUACAO[status]!).toLowerCase()}.`); rec(); };
   const proxima = (dias = 0) => { const d = new Date(); d.setDate(d.getDate() + dias); if (dias) d.setHours(9, 0, 0, 0); else d.setHours(d.getHours() + 1, 0, 0, 0); return { starts_at: d.toISOString(), ends_at: new Date(+d + 3_600_000).toISOString() }; };
@@ -68,7 +68,7 @@ export function Pacientes({ ctx, titulo }: { ctx: Ctx; titulo: string }) {
   const arq = useRef<HTMLInputElement>(null);
   const importar = async (f: File, rec: () => void) => { try { const r = await api(`/api/orgs/${ctx.org}/acoes/importar-contatos`, 'POST', { csv: await f.text(), pacientes: true }); avisar(t('{0} importados, {1} ignorados.', r.importados, r.ignorados)); rec(); } catch (x) { avisar((x as Error).message); } };
   return <><Cab titulo={titulo} texto={t('Cadastro e histórico de consultas de cada pessoa.')} /><Lista nome="pacientes" ctx={ctx} vazio={t('Adicione um paciente ou importe uma planilha CSV com as colunas nome, telefone, e-mail e data de nascimento.')} detalhe={(x) => <Historico x={x} ctx={ctx} />}
-    acoes={(rec) => ctx.pode['crm.transfer'] && !emPrevia() && <><input ref={arq} type="file" accept=".csv" hidden onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) void importar(f, rec); }} /><button className="btn sec" onClick={() => arq.current?.click()}>{t('Importar')}</button><a className="btn sec" href={`/api/orgs/${ctx.org}/exportar/pacientes`}>{t('Exportar')}</a></>} /></>;
+    acoes={(rec) => ctx.pode['crm.transfer'] && <><input ref={arq} type="file" accept=".csv" hidden onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) void importar(f, rec); }} /><button className="btn sec" onClick={() => arq.current?.click()}>{t('Importar')}</button><a className="btn sec" href={`/api/orgs/${ctx.org}/exportar/pacientes`}>{t('Exportar')}</a></>} /></>;
 }
 function Historico({ x, ctx }: { x: Dado; ctx: Ctx }) {
   const de = useDados(ctx.pode['agenda.view'] ? `/api/orgs/${ctx.org}/r/consultas?contact_id=${x.id}&limite=100` : null); if (!ctx.pode['agenda.view']) return null;

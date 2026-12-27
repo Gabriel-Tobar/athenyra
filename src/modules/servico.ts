@@ -25,6 +25,10 @@ export async function listar(q: Consulta, nome: string, org: string, busca: URLS
   if (texto && r.busca) { const alvo = p(`%${texto.replace(/[\\%_]/g, '\\$&')}%`); onde.push(`(${r.busca.map((b) => `t.${b} ilike ${alvo}`).join(' or ')})`); }
   for (const f of r.campos) if (['opcao', 'rel', 'pessoa'].includes(f.tipo) && busca.get(f.nome)) onde.push(`t.${f.nome}=${p(busca.get(f.nome))}`);
   if (r.tabela === 'appointments') { if (busca.get('de')) onde.push(`t.ends_at > ${p(busca.get('de'))}`); if (busca.get('ate')) onde.push(`t.starts_at < ${p(busca.get('ate'))}`); }
+  if (r.tabela === 'reports') { // o mês traz também as semanas que tocam nele
+    const mes = busca.get('mes'), semana = busca.get('semana'); if (mes && /^\d{4}-(0[1-9]|1[0-2])$/.test(mes)) { const m = p(`${mes}-01`); onde.push(`t.starts_on < ${m}::date + interval '1 month' and t.ends_on >= ${m}::date`); }
+    if (semana && /^\d{4}-\d{2}-\d{2}$/.test(semana)) onde.push(`t.period='week' and t.starts_on=${p(semana)}`);
+  }
   const comoCliente = busca.get('como') === 'cliente'; if (comoCliente && nome === 'documentos') onde.push('not t.internal');
   const pagina = Math.min(Math.max(Math.trunc(Number(busca.get('pagina'))) || 1, 1), 10_000);
   const tam = Math.min(Math.max(Math.trunc(Number(busca.get('limite'))) || limite, 1), limite === 50 ? 200 : limite);

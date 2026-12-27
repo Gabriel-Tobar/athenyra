@@ -44,7 +44,7 @@ Status: implementado em `supabase/migrations`, que é a fonte exata dos campos.
 | 5, Avisos | `notifications` |
 | MVP, Clínicas | `client_boards` (páginas de cada cliente), `board_templates` (modelos), `reminders` (textos e prazos dos avisos), `reminder_sends` (mensagens abertas) |
 | 6, Atendimento | `tickets`, `ticket_messages`, `ticket_notes`, `channels`, `conversations`, `messages`, `conversation_notes` |
-| 7, Números | `plans`, `subscriptions`, `invoices`, `payments`, `cost_entries`, `report_schedules` |
+| 7, Números | `plans`, `subscriptions`, `invoices`, `payments`, `cost_entries`, `report_schedules`, `reports` (relatórios enviados pela equipe, por mês ou semana) |
 | 8, Automações | `automations`, `automation_versions`, `automation_runs`, `automation_errors`, `automation_error_details`, `integrations`, `integration_secrets`, `ai_agents` |
 
 ## Relações principais
@@ -71,6 +71,13 @@ A própria Athenyra é uma organização. Por isso, o CRM, a agenda e as tarefas
 - Marcar `no_show` cria uma tarefa ligada por `tasks.appointment_id`, uma por consulta. Corrigir a situação conclui a tarefa.
 - `organizations.baseline_no_show` guarda a taxa de faltas de antes do sistema.
 - `board_templates` não pertence a nenhuma organização e só a equipe Athenyra lê. `private.save_template` copia páginas, funis, motivos, campos, horários, avisos e automações. `private.apply_template` só acrescenta em cliente que já existe; em cliente criado na mesma operação, substitui o padrão.
+
+## Relatórios e alertas
+
+- `reports` guarda nome, período e caminho do arquivo. Além das políticas comuns, regras restritivas deixam só a equipe criar, alterar e excluir, na tabela e no Storage.
+- `private.notify_report` avisa Proprietário e Gerente de relatório novo.
+- `private.notify_client_activity` avisa Super Admin e Administrador do que o cliente cria. O aviso traz tipo, empresa e login, nunca o conteúdo. Uma importação gera um aviso só, com a quantidade.
+- Em `client_boards`, `oculta` marca a página escondida. `private.set_my_board` deixa o Proprietário organizar as próprias páginas, sem acrescentar outras.
 
 ## Estratégia de RLS
 

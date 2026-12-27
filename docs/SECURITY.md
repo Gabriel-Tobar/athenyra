@@ -20,6 +20,8 @@
 - **Webhook:** assinatura HMAC, validade de 5 minutos e proteção contra repetição.
 - **Credenciais de integrações:** AES-256-GCM, sem leitura pela tela.
 - **Auditoria:** registra autor e campos alterados, sem valores pessoais. Ninguém edita nem apaga.
+- **Alertas de criação:** dizem o tipo, a empresa e o login. Nome de paciente e conteúdo não entram.
+- **Relatórios:** só a equipe envia, e o banco confere. O leitor de PDF é do próprio sistema, sem serviço de terceiros.
 - **Arquivos:** pasta privada por organização, tipos permitidos, conferidos também pelo conteúdo, e limite de 20 MB.
 
 ## Limites conhecidos

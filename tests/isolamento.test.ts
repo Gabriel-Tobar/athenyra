@@ -7,6 +7,7 @@ const u: Record<string, string> = {}; const o: Record<string, string> = {}; cons
 const ex: Record<string, (org: string, r: Record<string, string>) => Record<string, unknown>> = {
   client_notes: () => ({ body: 'x' }), contracts: () => ({ title: 'x', starts_on: '2026-01-01' }),
   documents: (g) => ({ name: 'x', storage_path: `${g}/${crypto.randomUUID()}`, mime: 'text/plain', size_bytes: 1 }),
+  reports: (g) => ({ name: 'x', period: 'month', starts_on: '2026-01-01', storage_path: `${g}/${crypto.randomUUID()}`, mime: 'application/pdf', size_bytes: 1 }),
   pipelines: () => ({ name: 'x' }), pipeline_stages: (_, r) => ({ name: 'x', pipeline_id: r.pipelines }), custom_fields: () => ({ key: 'k' + Math.floor(Math.random() * 1e6), label: 'x' }),
   loss_reasons: () => ({ name: 'x' + Math.random() }), contacts: () => ({ name: 'x' }), deals: (_, r) => ({ title: 'x', pipeline_id: r.pipelines, stage_id: r.pipeline_stages }),
   interactions: (_, r) => ({ contact_id: r.contacts, body: 'x' }), business_hours: () => ({ weekday: 6, opens: `0${Math.floor(Math.random() * 9)}:${10 + Math.floor(Math.random() * 49)}`, closes: '12:00' }),
@@ -150,6 +151,35 @@ describe('cargos', () => {
     await b.como(u.super!, 'select private.set_staff_access($1,$2,true)', [u.atend, o.b], 'aal2');
     expect(await ver('espec', 'automation_versions')).toBe(1); expect(await ver('atend', 'automation_versions')).toBe(0);
     expect(await ver('espec', 'invoices')).toBe(0); expect(await ver('atend', 'tickets')).toBe(1); expect(await ver('atend', 'contacts')).toBe(0);
+  });
+});
+
+describe('relatórios, alertas e páginas do cliente', () => {
+  const novo = (org: string, periodo = 'month', ini = '2026-02-01') => [`insert into reports (organization_id,name,period,starts_on,storage_path,mime,size_bytes) values ($1,'Resultado',$2,$3,$4,'application/pdf',1) returning id, ends_on::text fim`, [org, periodo, ini, `${org}/${crypto.randomUUID()}`]] as const;
+  it('só a equipe envia, altera e exclui; proprietário e gerente leem e são avisados', async () => {
+    for (const q of ['donoA', 'gerente', 'colab', 'donoB', 'espec', 'atend']) { const [s, v] = novo(o.a!); expect(await barrado(b.como(u[q]!, s, [...v], 'aal2')), q).toBe(true); }
+    const [s, v] = novo(o.a!); expect(await barrado(b.como(u.super!, s, [...v], 'aal1'))).toBe(true); const r = (await b.como(u.super!, s, [...v], 'aal2')).rows[0]; expect(r.fim).toBe('2026-02-28');
+    const ver = async (q: string) => (await b.como(u[q]!, 'select 1 from reports where id=$1', [r.id])).rowCount; expect([await ver('donoA'), await ver('gerente'), await ver('colab'), await ver('donoB')]).toEqual([1, 1, 0, 0]);
+    for (const c of [`update reports set name='y' where id=$1`, 'delete from reports where id=$1']) expect(await barrado(b.como(u.donoA!, c, [r.id])), c).toBe(true);
+    expect((await b.sql(`select user_id from notifications where title='Novo relatório: Resultado'`)).map((x) => x.user_id).sort()).toEqual([u.donoA, u.gerente].sort());
+    for (const [p, i] of [['month', '2026-02-02'], ['week', '2026-02-03']] as const) { const [a, c] = novo(o.a!, p, i); await expect(b.como(u.super!, a, [...c], 'aal2')).rejects.toMatchObject({ code: '23514' }); }
+    const [a, c] = novo(o.a!, 'week', '2026-02-02'); expect((await b.como(u.super!, a, [...c], 'aal2')).rows[0].fim).toBe('2026-02-08');
+  });
+  it('arquivo do relatório: o cliente lê o seu, a outra empresa não, e o cliente não apaga', async () => {
+    const p = (await b.sql(`select storage_path p from reports where organization_id=$1 limit 1`, [o.a]))[0].p; await b.sql(`insert into storage.objects (bucket_id,name) values ('documentos',$1)`, [p]);
+    const n = async (q: string, c: string) => (await b.como(u[q]!, c, [p])).rowCount; const ler = 'select 1 from storage.objects where name=$1'; expect([await n('donoA', ler), await n('colab', ler), await n('donoB', ler)]).toEqual([1, 0, 0]); expect(await n('donoA', 'delete from storage.objects where name=$1')).toBe(0);
+  });
+  it('o que o cliente cria avisa Super Admin e Administrador, com o login e sem dados do registro', async () => {
+    const avisos = async () => b.sql(`select title, user_id, link from notifications where link like 'clientes/%' order by created_at`); await b.sql('delete from notifications');
+    await b.como(u.donoA!, `insert into contacts (organization_id,name,kind) values ($1,'Nome Secreto','customer')`, [o.a]); let x = await avisos(); expect(x).toEqual([{ title: 'Novo contato: Empresa A, donoa@teste.com', user_id: u.super, link: `clientes/${o.a}/crm` }]);
+    await b.como(u.donoA!, `insert into tasks (organization_id,title) select $1,'Tarefa secreta' from generate_series(1,3)`, [o.a]); x = await avisos(); expect(x.length).toBe(2); expect(x[1].title).toBe('Nova tarefa: Empresa A, donoa@teste.com (3)'); expect(JSON.stringify(x)).not.toMatch(/secret/i);
+    await b.como(u.super!, `insert into tasks (organization_id,title) values ($1,'da equipe')`, [o.a], 'aal2'); expect((await avisos()).length).toBe(2); expect((await b.como(u.donoA!, `select 1 from notifications where link like 'clientes/%'`)).rowCount).toBe(0);
+  });
+  it('o proprietário organiza as páginas que tem e não acrescenta nenhuma', async () => {
+    const por = (q: string, p: object[]) => b.como(u[q]!, 'select private.set_my_board($1,$2)', [o.b, JSON.stringify({ paginas: p })]); await b.como(u.super!, 'select private.set_board($1,$2)', [o.b, JSON.stringify({ paginas: [{ id: 'agenda' }, { id: 'tarefas' }] })], 'aal2');
+    await por('donoB', [{ id: 'tarefas', nome: 'Afazeres' }, { id: 'agenda', oculta: true }]); expect((await b.sql('select config from client_boards where organization_id=$1', [o.b]))[0].config.paginas[1]).toEqual({ id: 'agenda', oculta: true });
+    for (const p of [[{ id: 'tarefas' }, { id: 'agenda' }, { id: 'suporte' }], [{ id: 'tarefas' }], [{ id: 'tarefas' }, { id: 'tarefas' }]]) await expect(por('donoB', p)).rejects.toMatchObject({ code: '42501' }); await expect(por('donoB', [{ id: 'tarefas', oculta: true }, { id: 'agenda', oculta: true }])).rejects.toMatchObject({ code: '23514' });
+    for (const q of ['donoA', 'gerente', 'colab', 'atend']) await expect(por(q, [{ id: 'tarefas' }, { id: 'agenda' }]), q).rejects.toMatchObject({ code: '42501' }); await b.sql('delete from client_boards where organization_id=$1', [o.b]);
   });
 });
 

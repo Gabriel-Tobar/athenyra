@@ -43,6 +43,8 @@ export const ACOES: Record<string, (dados: unknown, c: Ctx) => Promise<unknown>>
     await q('select private.set_client_data($1,$2,$3,$4,$5)', [org, d.nome, doc, d.email || null, d.telefone || null]);
   }),
   'quadro': acao(ESQUEMA, (d, { q, org }) => q('select private.set_board($1,$2)', [org, JSON.stringify(d)])),
+  /** O próprio cliente organiza as páginas que já tem; o banco recusa página nova. */
+  'meu-quadro': acao(ESQUEMA, (d, { q, org }) => q('select private.set_my_board($1,$2)', [org, JSON.stringify(d)])),
   'salvar-modelo': acao(z.strictObject({ modelo: z.union([z.literal(''), id]).optional(), ...textoModelo }), async (d, { q, org }) => (await q<{ id: string }>('select private.save_template($1,$2,$3,$4,$5) id', [org, d.modelo || null, d.nome, d.nicho || null, d.descricao || null]))[0]),
   'aplicar-modelo': acao(z.strictObject({ modelo: id }), (d, { q, org }) => q('select private.apply_template($1,$2)', [org, d.modelo])),
   'editar-modelo': acao(z.strictObject({ modelo: id, ...textoModelo }), async (d, { q }) => { if (!(await q('update board_templates set name=$2,segment=$3,description=$4,updated_at=now() where id=$1 returning id', [d.modelo, d.nome, d.nicho || null, d.descricao || null])).length) throw new Erro(403, 'Você não tem permissão para esta ação.'); }),

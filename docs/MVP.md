@@ -9,6 +9,7 @@ Primeira cliente: RaquiOdonto. **Objetivo único: reduzir faltas e horários vaz
 | Dois perfis | **Recepção** (Gerente) vê a clínica toda. **Dentista** (Colaborador) vê a própria agenda e os pacientes dela |
 | Pacientes | Página Pacientes: nome, telefone, nascimento e histórico de consultas. Importa e exporta CSV |
 | Agenda por dentista | Página Agenda: agendada, confirmada, realizada, faltou ou cancelada |
+| Relatórios | Página Relatórios: a equipe Athenyra envia, e a clínica vê ou baixa por nome, mês e semana |
 | Tela Hoje | Quem vem, quem não confirmou, horários que ficaram livres, faltas a remarcar e retornos |
 
 ## Avisos

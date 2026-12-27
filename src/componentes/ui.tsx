@@ -18,9 +18,18 @@ export async function api<T = any>(caminho: string, metodo = 'GET', corpo?: unkn
   if (!r.ok) { if (r.status === 401 && !caminho.startsWith('/api/auth')) location.assign('/entrar'); throw new Falha(mensagem(d.erro ?? (r.status === 413 ? 'O arquivo é grande demais.' : 'Algo deu errado. Tente de novo.')), Object.fromEntries(Object.entries((d.campos ?? {}) as Record<string, string>).map(([k, v]) => [k, mensagem(v)])), r.status); }
   return d;
 }
+/** Avisa as telas abertas de que algo foi criado fora delas, para buscarem de novo. */
+export const mudou = () => void dispatchEvent(new Event('athenyra:dados'));
+/** Fecha ao clicar fora ou apertar Esc. */
+export function useFora(aberto: boolean, fechar: () => void) {
+  const caixa = useRef<HTMLDivElement>(null);
+  useEffect(() => { if (!aberto) return; const tecla = (e: KeyboardEvent) => { if (e.key === 'Escape') { fechar(); caixa.current?.querySelector('button')?.focus(); } }; const fora = (e: PointerEvent) => { if (!caixa.current?.contains(e.target as Node)) fechar(); }; addEventListener('keydown', tecla); addEventListener('pointerdown', fora); return () => { removeEventListener('keydown', tecla); removeEventListener('pointerdown', fora); }; }, [aberto]);
+  return caixa;
+}
 export function useDados<T = any>(caminho: string | null) {
   const [e, setE] = useState<{ de: string | null; dados?: T; erro?: string }>({ de: null }); const [n, setN] = useState(0);
   useEffect(() => { if (!caminho) return; let vivo = true; api<T>(caminho).then((dados) => vivo && setE({ de: caminho, dados }), (x: Error) => vivo && setE({ de: caminho, erro: x.message })); return () => { vivo = false; }; }, [caminho, n]);
+  useEffect(() => { const de = () => setN((x) => x + 1); addEventListener('athenyra:dados', de); return () => removeEventListener('athenyra:dados', de); }, []);
   return { dados: e.dados, erro: e.erro, carregando: !!caminho && e.de !== caminho, recarregar: useCallback(() => setN((x) => x + 1), []) };
 }
 let tempo: ReturnType<typeof setTimeout>;
@@ -33,7 +42,7 @@ const I: Record<string, ReactNode> = {
   sino: <path d="M6 16V11a6 6 0 0 1 12 0v5l2 2H4ZM10 21h4" />, ajuda: <><circle cx="12" cy="12" r="9" /><path d="M9.500 9.500a2.500 2.500 0 1 1 3.500 2.300c-.7.300-1 .8-1 1.700M12 16.800v.1" /></>, eng: <><path d="M4 7h9M17 7h3M4 17h3M11 17h9" /><circle cx="15" cy="7" r="2" /><circle cx="9" cy="17" r="2" /></>, predio: <path d="M5 21V4h9v17M14 9h5v12M3 21h18M8 8h3M8 12h3M8 16h3" />, escudo: <path d="M12 3 4 6v6c0 5 3.500 7.500 8 9 4.500-1.500 8-4 8-9V6Z" />,
   moeda: <><circle cx="12" cy="12" r="9" /><path d="M12 7v10M9 9.500h4.500a1.500 1.500 0 0 1 0 3h-3a1.500 1.500 0 0 0 0 3H15" /></>, plug: <path d="M9 3v5M15 3v5M6 8h12v3a6 6 0 0 1-12 0ZM12 17v4" />, robo: <><rect x="4" y="8" width="16" height="12" rx="3" /><path d="M12 8V4M9 13v1.500M15 13v1.500" /></>, pulso: <path d="M3 12h4l3-8 4 16 3-8h4" />, lista: <path d="M8 6h12M8 12h12M8 18h12M4 6v.1M4 12v.1M4 18v.1" />,
   quadros: <><rect x="3" y="4" width="5" height="16" rx="1.5" /><rect x="10" y="4" width="5" height="10" rx="1.5" /><rect x="17" y="4" width="4" height="13" rx="1.5" /></>, pessoa: <><circle cx="12" cy="8" r="4" /><path d="M4.500 20.500c.5-4 3.500-6 7.500-6s7 2 7.500 6" /></>, olho: <><path d="M2.500 12S6 5.500 12 5.500 21.500 12 21.500 12 18 18.500 12 18.500 2.500 12 2.500 12Z" /><circle cx="12" cy="12" r="3" /></>, olhofechado: <path d="M3 9c2 3.500 5.300 5.500 9 5.500S19 12.500 21 9M7 13.500 5.500 16.500M12 14.500V18M17 13.500l1.500 3" />, seta: <path d="M5 12h14M13 6l6 6-6 6" />,
-  x: <path d="M6 6l12 12M18 6 6 18" />, menu: <path d="M4 7h16M4 12h16M4 17h16" />, sai: <path d="M14 4h5v16h-5M4 12h10M10 8l4 4-4 4" />, mais: <path d="M12 5v14M5 12h14" />, antes: <path d="m14.500 6-6 6 6 6" />, depois: <path d="m9.500 6 6 6-6 6" /> };
+  baixa: <path d="M12 4v11M7 11l5 5 5-5M5 20h14" />, sobenuvem: <path d="M12 16V6M8 10l4-4 4 4M5 15v4h14v-4" />, x: <path d="M6 6l12 12M18 6 6 18" />, menu: <path d="M4 7h16M4 12h16M4 17h16" />, sai: <path d="M14 4h5v16h-5M4 12h10M10 8l4 4-4 4" />, mais: <path d="M12 5v14M5 12h14" />, antes: <path d="m14.500 6-6 6 6 6" />, depois: <path d="m9.500 6 6 6-6 6" /> };
 export const Ic = ({ n }: { n: string }) => <svg className="ic" viewBox="0 0 24 24" aria-hidden="true">{I[n]}</svg>;
 export const Marca = ({ para }: { para?: string }) => (para ? <Ir className="marca" href={para}>Athenyra</Ir> : <span className="marca">Athenyra</span>);
 /** Link que anima a saída da página atual antes de abrir a próxima. */
@@ -61,15 +70,15 @@ export function Estado<T>({ de, children }: { de: { dados?: T; erro?: string; ca
   if (de.erro) return <Vazio titulo={t('Não foi possível carregar')} texto={de.erro}><button className="btn sec" onClick={de.recarregar}>{t('Tentar de novo')}</button></Vazio>;
   return de.dados === undefined ? <Carregando /> : <>{children(de.dados)}</>;
 }
-export function Modal({ titulo, fechar, children }: { titulo: string; fechar: () => void; children: ReactNode }) {
+export function Modal({ titulo, fechar, children, className }: { titulo: string; className?: string; fechar: () => void; children: ReactNode }) {
   const r = useRef<HTMLDialogElement>(null); const id = useId(); useLayoutEffect(() => {
     const d = r.current!; if (!d.open) d.showModal();
     return () => { // ao fechar, uma cópia sem interação faz a animação de saída
       const g = d.cloneNode(true) as HTMLDialogElement; d.close();
-      queueMicrotask(() => { if (d.isConnected) return; g.className = 'fantasma'; g.inert = true; g.setAttribute('aria-hidden', 'true'); document.body.append(g); setTimeout(() => g.remove(), 180); });
+      queueMicrotask(() => { if (d.isConnected) return; g.className = `fantasma ${className ?? ''}`; g.inert = true; g.setAttribute('aria-hidden', 'true'); document.body.append(g); setTimeout(() => g.remove(), 180); });
     };
   }, []);
-  return <dialog ref={r} aria-labelledby={id} onCancel={(e) => { e.preventDefault(); fechar(); }}><div className="sup"><h2 id={id}>{titulo}</h2><button type="button" className="icb" aria-label={t('Fechar')} onClick={fechar}><Ic n="x" /></button></div>{children}</dialog>;
+  return <dialog ref={r} className={className} aria-labelledby={id} onCancel={(e) => { e.preventDefault(); fechar(); }}><div className="sup"><h2 id={id}>{titulo}</h2><button type="button" className="icb" aria-label={t('Fechar')} onClick={fechar}><Ic n="x" /></button></div>{children}</dialog>;
 }
 export function Abas<T extends string>({ itens, valor, mudar, rotulo = t('Seções') }: { itens: (readonly [T, string])[]; valor: T; mudar: (v: T) => void; rotulo?: string }) { return itens.length > 1 ? <div className="seg" role="group" aria-label={rotulo}>{itens.map(([v, n]) => <button type="button" key={v} aria-pressed={v === valor} onClick={() => mudar(v)}>{n}</button>)}</div> : null; }
 /** Botão que espera a ação terminar e mostra o erro, se houver. */

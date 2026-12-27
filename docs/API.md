@@ -7,8 +7,9 @@ Todas as rotas em `/api/orgs` exigem sessão, 2FA quando aplicável, mesma orige
 | `GET, POST /api/orgs/:org/r/:recurso` | Listar (`q`, `pagina`, `limite`, filtros) e criar |
 | `GET, PATCH, DELETE /api/orgs/:org/r/:recurso/:id` | Ver, alterar e excluir |
 | `POST /api/orgs/:org/acoes/:acao` | Operações especiais (`src/modules/acoes.ts`) |
-| `GET /api/orgs/:org/indicadores?tipo=` | Dashboards, relatórios, equipe e clientes |
+| `GET /api/orgs/:org/indicadores?tipo=` | Dashboards, números, equipe, clientes e `periodos` (meses e semanas que têm relatório) |
 | `POST /api/orgs/:org/arquivos`, `GET, DELETE .../:id` | Documentos |
+| `POST /api/orgs/:org/relatorios`, `GET, DELETE .../:id` | Enviar relatório e excluir (só a equipe), ver e baixar. A lista usa `r/relatorios`, com `q`, `mes` e `semana` |
 | `GET /api/orgs/:org/exportar/:recurso` | CSV de contatos e oportunidades |
 | `POST /api/auth/:acao` | Login, senha, criação de conta, cadastro por convite, troca de e-mail e 2FA |
 | `POST /api/webhooks/n8n` | Resultado de execuções |
