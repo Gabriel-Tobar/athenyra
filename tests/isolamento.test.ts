@@ -22,6 +22,7 @@ const ex: Record<string, (org: string, r: Record<string, string>) => Record<stri
   integrations: () => ({ kind: 'n8n', name: 'x' }), integration_secrets: (_, r) => ({ integration_id: r.integrations, ciphertext: 'x' }), ai_agents: () => ({ name: 'x' }),
   client_boards: () => ({ config: { paginas: [{ id: 'agenda' }] } }), reminders: () => ({ kind: 'confirm', template: 'x' }), reminder_sends: (_, r) => ({ appointment_id: r.appointments, kind: 'confirm' }),
   notifications: () => ({ user_id: u.donoB, title: 'x' }),
+  google_calendar_connections: () => ({ user_id: u.donoB, access_token: 'x', refresh_token: 'x', token_expires_at: '2026-01-01', google_email: 'x@x.com' }),
 };
 const internas = ['client_accounts', 'client_notes', 'contracts', 'ticket_notes', 'subscriptions', 'invoices', 'payments', 'cost_entries', 'automation_versions', 'automation_error_details', 'integrations', 'integration_secrets', 'ai_agents'];
 const deAcesso = ['organization_members', 'member_permissions', 'staff_organization_access', 'invitations', 'audit_logs'];

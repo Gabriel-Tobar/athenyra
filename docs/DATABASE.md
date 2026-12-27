@@ -39,7 +39,7 @@ Status: implementado em `supabase/migrations`, que é a fonte exata dos campos.
 |---|---|
 | 4, Gestão | `client_accounts`, `client_notes`, `contracts`, `documents` |
 | 5, CRM | `contacts`, `pipelines`, `pipeline_stages`, `deals`, `interactions`, `custom_fields`, `loss_reasons` |
-| 5, Agenda | `appointments`, `business_hours`, `calendar_blocks` |
+| 5, Agenda | `appointments`, `business_hours`, `calendar_blocks`, `google_calendar_connections` (uma por pessoa e empresa; só a própria pessoa lê, com tokens cifrados) |
 | 5, Tarefas | `projects`, `tasks`, `task_comments` |
 | 5, Avisos | `notifications` |
 | MVP, Clínicas | `client_boards` (páginas de cada cliente), `board_templates` (modelos), `reminders` (textos e prazos dos avisos), `reminder_sends` (mensagens abertas) |

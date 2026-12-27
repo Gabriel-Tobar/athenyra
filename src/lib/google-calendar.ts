@@ -1,7 +1,7 @@
 import 'server-only';
 import { cifrar, decifrar } from './cripto';
 import { env } from './env';
-import type { Consulta } from './db';
+import { comoPessoa, type Claims, type Consulta } from './db';
 import { Erro } from './erros';
 
 // ---------- Configuração ----------
@@ -29,14 +29,18 @@ export function urlAutorizacao(state: string) {
   return `https://accounts.google.com/o/oauth2/v2/auth?${params}`;
 }
 
+/** A pessoa pode desmarcar a agenda na tela do Google e continuar mesmo assim. */
+export class SemPermissao extends Error {}
+
 export async function trocarCodigo(code: string): Promise<{ access_token: string; refresh_token: string; expires_in: number }> {
   const { id, secret } = googleEnv();
   const r = await fetch(TOKEN_URL, {
-    method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded' },
+    method: 'POST', signal: AbortSignal.timeout(10_000), headers: { 'content-type': 'application/x-www-form-urlencoded' },
     body: new URLSearchParams({ client_id: id, client_secret: secret, code, grant_type: 'authorization_code', redirect_uri: `${env().APP_URL}/api/auth/google/callback` }),
   });
-  const d = await r.json() as { access_token?: string; refresh_token?: string; expires_in?: number; error?: string; error_description?: string };
+  const d = await r.json() as { access_token?: string; refresh_token?: string; expires_in?: number; scope?: string; error_description?: string };
   if (!r.ok || !d.access_token || !d.refresh_token) throw new Erro(502, d.error_description || 'Não foi possível obter o acesso ao Google.');
+  if (!d.scope?.includes('calendar.events')) throw new SemPermissao();
   return { access_token: d.access_token, refresh_token: d.refresh_token, expires_in: d.expires_in ?? 3600 };
 }
 
@@ -45,7 +49,7 @@ async function renovarToken(refreshCifrado: string, contexto: string): Promise<{
   const refreshToken = decifrar(refreshCifrado, contexto);
   const r = await fetch(TOKEN_URL, {
     method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded' },
-    body: new URLSearchParams({ client_id: id, client_secret: secret, grant_type: 'refresh_token', refresh_token: refreshToken }),
+    body: new URLSearchParams({ client_id: id, client_secret: secret, grant_type: 'refresh_token', refresh_token: refreshToken }), signal: AbortSignal.timeout(10_000),
   });
   const d = await r.json() as { access_token?: string; expires_in?: number; error?: string };
   if (!r.ok || !d.access_token) throw new Erro(502, 'Não foi possível renovar o acesso ao Google. Reconecte o calendário.');
@@ -76,76 +80,48 @@ export async function tokenValido(q: Consulta, conn: Conexao): Promise<string> {
 
 // ---------- Calendar API ----------
 
-type EventoGoogle = {
-  id: string; summary?: string; description?: string; status?: string;
-  start?: { dateTime?: string; date?: string }; end?: { dateTime?: string; date?: string };
-  attendees?: { email?: string; responseStatus?: string }[];
-  htmlLink?: string; updated?: string;
-};
+type EventoGoogle = { id: string; summary?: string; status?: string; htmlLink?: string; start?: { dateTime?: string; date?: string }; end?: { dateTime?: string; date?: string }; extendedProperties?: { private?: Record<string, string> } };
+/** `dia_todo`: o Google manda só a data, sem fuso; quem converte é a tela, no fuso da pessoa. */
+export type EventoConvertido = { id: string; title: string; starts_at: string; ends_at: string; dia_todo: boolean; google_link: string };
 
-export type EventoConvertido = {
-  google_event_id: string; title: string; starts_at: string; ends_at: string;
-  status: 'scheduled' | 'cancelled'; google_link: string;
-};
-
-function converterEvento(e: EventoGoogle): EventoConvertido | null {
-  const ini = e.start?.dateTime ?? e.start?.date; const fim = e.end?.dateTime ?? e.end?.date;
-  if (!ini || !fim) return null;
-  return {
-    google_event_id: e.id, title: e.summary ?? '(sem título)',
-    starts_at: new Date(ini).toISOString(), ends_at: new Date(fim).toISOString(),
-    status: e.status === 'cancelled' ? 'cancelled' : 'scheduled', google_link: e.htmlLink ?? '',
-  };
+async function chamar(token: string, caminho: string, metodo = 'GET', corpo?: unknown) {
+  return fetch(CALENDAR_API + caminho, { method: metodo, signal: AbortSignal.timeout(10_000), headers: { authorization: `Bearer ${token}`, ...(corpo ? { 'content-type': 'application/json' } : {}) }, body: corpo ? JSON.stringify(corpo) : undefined });
 }
-
-/** Busca os eventos do período no Google Calendar. */
-export async function buscarEventos(accessToken: string, calendarId: string, de: string, ate: string): Promise<EventoConvertido[]> {
-  const params = new URLSearchParams({
-    timeMin: de, timeMax: ate, singleEvents: 'true', orderBy: 'startTime', maxResults: '250',
-  });
-  const r = await fetch(`${CALENDAR_API}/calendars/${encodeURIComponent(calendarId)}/events?${params}`, {
-    headers: { authorization: `Bearer ${accessToken}` },
-  });
-  if (!r.ok) { const d = await r.json().catch(() => null); throw new Erro(502, (d as { error?: { message?: string } })?.error?.message ?? 'Erro ao consultar o Google Calendar.'); }
-  const d = await r.json() as { items?: EventoGoogle[] };
-  return (d.items ?? []).map(converterEvento).filter((e): e is EventoConvertido => e !== null);
+async function falha(r: Response): Promise<Erro> {
+  const d = await r.json().catch(() => null) as { error?: { message?: string; errors?: { reason?: string }[] } } | null; const motivo = d?.error?.errors?.[0]?.reason;
+  console.error('[google]', r.status, motivo ?? '', d?.error?.message ?? '');
+  if (motivo === 'accessNotConfigured') return new Erro(502, 'Ative a Google Calendar API no projeto do Google Cloud.');
+  if (r.status === 401 || r.status === 403) return new Erro(502, 'O Google não liberou a agenda. Desconecte e conecte de novo, marcando a permissão da agenda.');
+  return new Erro(502, 'O Google Calendar não respondeu. Tente de novo em instantes.');
 }
-
-/** Cria um evento no Google Calendar e devolve o id. */
-export async function criarEventoGoogle(accessToken: string, calendarId: string, ev: { title: string; starts_at: string; ends_at: string; description?: string }): Promise<string> {
-  const body = {
-    summary: ev.title, description: ev.description ?? '',
-    start: { dateTime: ev.starts_at, timeZone: 'America/Sao_Paulo' },
-    end: { dateTime: ev.ends_at, timeZone: 'America/Sao_Paulo' },
-  };
-  const r = await fetch(`${CALENDAR_API}/calendars/${encodeURIComponent(calendarId)}/events`, {
-    method: 'POST', headers: { authorization: `Bearer ${accessToken}`, 'content-type': 'application/json' }, body: JSON.stringify(body),
+/** Eventos do período. Os que nasceram no sistema ficam de fora, porque a agenda já os mostra. */
+export async function buscarEventos(token: string, calendario: string, de: string, ate: string): Promise<EventoConvertido[]> {
+  const p = new URLSearchParams({ timeMin: de, timeMax: ate, singleEvents: 'true', orderBy: 'startTime', maxResults: '250' });
+  const r = await chamar(token, `/calendars/${encodeURIComponent(calendario)}/events?${p}`); if (!r.ok) throw await falha(r);
+  return ((await r.json() as { items?: EventoGoogle[] }).items ?? []).flatMap((e) => {
+    const ini = e.start?.dateTime ?? e.start?.date, fim = e.end?.dateTime ?? e.end?.date; if (!ini || !fim || e.status === 'cancelled' || e.extendedProperties?.private?.athenyra) return [];
+    return [{ id: e.id, title: e.summary ?? '', starts_at: ini, ends_at: fim, dia_todo: !e.start?.dateTime, google_link: e.htmlLink ?? '' }];
   });
-  if (!r.ok) { const d = await r.json().catch(() => null); throw new Erro(502, (d as { error?: { message?: string } })?.error?.message ?? 'Erro ao criar evento no Google Calendar.'); }
-  const d = await r.json() as { id: string };
-  return d.id;
 }
-
-/** Atualiza um evento existente no Google Calendar. */
-export async function atualizarEventoGoogle(accessToken: string, calendarId: string, eventId: string, ev: { title: string; starts_at: string; ends_at: string; status?: string }): Promise<void> {
-  const body = {
-    summary: ev.title,
-    start: { dateTime: ev.starts_at, timeZone: 'America/Sao_Paulo' },
-    end: { dateTime: ev.ends_at, timeZone: 'America/Sao_Paulo' },
-    ...(ev.status === 'cancelled' ? { status: 'cancelled' } : {}),
-  };
-  const r = await fetch(`${CALENDAR_API}/calendars/${encodeURIComponent(calendarId)}/events/${encodeURIComponent(eventId)}`, {
-    method: 'PATCH', headers: { authorization: `Bearer ${accessToken}`, 'content-type': 'application/json' }, body: JSON.stringify(body),
+type Horario = { title: string; starts_at: Date; ends_at: Date; status: string; meu: boolean };
+/** Leva um horário do sistema para o Google de quem acabou de mexer nele. O id do evento é o do próprio horário, então repetir não duplica.
+    Vai só o título e o horário: nome de paciente e observações não saem do sistema. */
+export async function espelhar(claims: Claims, org: string, id: string) {
+  if (!googleDisponivel()) return;
+  const { h, destinos } = await comoPessoa(claims, async (q) => {
+    const conexoes = await q<Conexao>(`select c.* from google_calendar_connections c join organizations o on o.id=c.organization_id where c.user_id=$2 and (o.id=$1 or o.kind='internal')`, [org, claims.sub]);
+    const [h] = conexoes.length ? await q<Horario>('select title,starts_at,ends_at,status,(assigned_to is not distinct from $3 or created_by=$3) meu from appointments where organization_id=$1 and id=$2', [org, id, claims.sub]) : [];
+    const destinos: { token: string; calendario: string }[] = []; for (const c of conexoes) destinos.push({ token: await tokenValido(q, c), calendario: c.calendar_id }); return { h, destinos };
   });
-  if (!r.ok) { const d = await r.json().catch(() => null); throw new Erro(502, (d as { error?: { message?: string } })?.error?.message ?? 'Erro ao atualizar evento no Google Calendar.'); }
-}
-
-/** Exclui um evento do Google Calendar. */
-export async function excluirEventoGoogle(accessToken: string, calendarId: string, eventId: string): Promise<void> {
-  const r = await fetch(`${CALENDAR_API}/calendars/${encodeURIComponent(calendarId)}/events/${encodeURIComponent(eventId)}`, {
-    method: 'DELETE', headers: { authorization: `Bearer ${accessToken}` },
-  });
-  if (r.status !== 204 && r.status !== 410 && !r.ok) throw new Erro(502, 'Erro ao excluir evento no Google Calendar.');
+  const evento = id.replaceAll('-', '');
+  for (const { token, calendario } of destinos) {
+    const base = `/calendars/${encodeURIComponent(calendario)}/events`;
+    if (!h || h.status === 'cancelled') { const r = await chamar(token, `${base}/${evento}`, 'DELETE'); if (!r.ok && ![404, 410].includes(r.status)) throw await falha(r); continue; }
+    const corpo = { summary: h.title, status: 'confirmed', start: { dateTime: h.starts_at.toISOString() }, end: { dateTime: h.ends_at.toISOString() }, extendedProperties: { private: { athenyra: '1' } } };
+    let r = await chamar(token, `${base}/${evento}`, 'PATCH', corpo);
+    if (r.status === 404) { if (!h.meu) continue; r = await chamar(token, base, 'POST', { id: evento, ...corpo }); }
+    if (!r.ok) throw await falha(r);
+  }
 }
 
 /** Revoga o acesso do Google (best-effort, não impede a desconexão se falhar). */

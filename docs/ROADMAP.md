@@ -29,4 +29,5 @@ Diferenciais ainda não iniciados: Intelligence e Onboarding.
 - Domínio, hospedagem, exclusão automática de contas encerradas e licença do n8n.
 - Política de privacidade: falta revisão jurídica e preencher os dados da empresa em `src/modules/empresa.ts`.
 - Idioma: os e-mails do sistema e as colunas das planilhas de contatos continuam em português.
-- Agenda: arrastar para mudar o horário, eventos repetidos e ligação com o Google Calendar.
+- Agenda: arrastar para mudar o horário, eventos repetidos.
+- Google Calendar: cada pessoa conecta a própria conta, vê os eventos do Google e tem o que marca no sistema copiado para lá. Mudanças feitas no Google em um horário criado no sistema não voltam. Horários de antes da conexão só vão ao serem alterados. Para liberar a qualquer pessoa, falta a verificação do app no Google; em modo de teste, só entram testadores e a conexão vence em 7 dias.

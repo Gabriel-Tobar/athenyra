@@ -11,7 +11,7 @@ export async function GET(req: NextRequest) {
   try {
     mesmaOrigem(req);
     if (!googleDisponivel()) return NextResponse.json({ erro: 'O Google Calendar não está configurado.' }, { status: 503 });
-    const s = await exigir();
+    await exigir();
     const org = new URL(req.url).searchParams.get('org');
     if (!org || !/^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(org)) return NextResponse.json({ erro: 'Organização inválida.' }, { status: 400 });
 

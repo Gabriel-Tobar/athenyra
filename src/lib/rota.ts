@@ -1,6 +1,6 @@
 import 'server-only';
-import { NextResponse, type NextRequest } from 'next/server';
-import { sistema, comoPessoa, type Consulta } from './db';
+import { after, NextResponse, type NextRequest } from 'next/server';
+import { sistema, comoPessoa, type Claims, type Consulta } from './db';
 import { hash } from './cripto';
 import { env } from './env';
 import { Erro, traduzir } from './erros';
@@ -23,7 +23,7 @@ export function mesmaOrigem(r: NextRequest) {
 export const responder = (e: unknown) => { const x = traduzir(e); return NextResponse.json({ erro: x.message, campos: x.campos }, { status: x.status }); };
 
 type Params = Record<string, string>;
-export type Contexto<P extends Params> = { req: NextRequest; params: P; q: Consulta; acesso: Acesso; url: URL };
+export type Contexto<P extends Params> = { req: NextRequest; params: P; q: Consulta; acesso: Acesso; url: URL; depois: (fn: (c: Claims) => Promise<unknown>) => void };
 const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
 /** Toda rota de negócio passa por aqui: origem, sessão, 2FA, limite de uso e transação sob RLS. */
 export function rota<P extends Params>(fn: (c: Contexto<P>) => Promise<unknown>) {
@@ -34,7 +34,9 @@ export function rota<P extends Params>(fn: (c: Contexto<P>) => Promise<unknown>)
       await limitar(`api:${s.claims.sub}`, 600, 60);
       if (p.org && !UUID.test(p.org) && !(p.org === 'todas' && req.method === 'GET' && s.acesso.equipe)) throw new Erro(404, 'Organização não encontrada.');
       if (p.id && !UUID.test(p.id)) throw new Erro(404, 'Registro não encontrado.');
-      const r = await comoPessoa(s.claims, (q) => fn({ req, params: p, q, acesso: s.acesso, url: new URL(req.url) }));
+      const tarefas: ((c: Claims) => Promise<unknown>)[] = []; // só rodam se a transação foi gravada, e não seguram a resposta
+      const r = await comoPessoa(s.claims, (q) => fn({ req, params: p, q, acesso: s.acesso, url: new URL(req.url), depois: (f) => tarefas.push(f) }));
+      for (const f of tarefas) after(() => f(s.claims).catch((e) => console.error('[depois]', e instanceof Error ? e.message : 'desconhecido')));
       return r instanceof Response ? r : NextResponse.json(r ?? { ok: true }, { headers: { 'cache-control': 'no-store' } });
     } catch (e) { return responder(e); }
   };

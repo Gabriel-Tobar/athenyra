@@ -1060,8 +1060,16 @@ const TEXTOS: Record<string, readonly [en: string, es: string]> = {
   'Conectado como {0}': ['Connected as {0}', 'Conectado como {0}'],
   'Desconectar o Google Calendar? Os eventos do Google deixam de aparecer na agenda.': ['Disconnect Google Calendar? Google events will no longer appear on the calendar.', '¿Desconectar Google Calendar? Los eventos de Google dejarán de aparecer en la agenda.'],
   'Google Calendar desconectado.': ['Google Calendar disconnected.', 'Google Calendar desconectado.'],
-  'Conectando...': ['Connecting...', 'Conectando...'],
-  'Erro ao conectar o Google Calendar.': ['Failed to connect Google Calendar.', 'Error al conectar Google Calendar.'],
+  'Nenhum contato cadastrado para este cliente. Cadastre no CRM dele.': ['No contacts for this client yet. Add them in its CRM.', 'Este cliente aún no tiene contactos. Agrégalos en su CRM.'],
+  'Sem título': ['No title', 'Sin título'],
+  'Não foi possível conectar o Google Calendar. Tente de novo.': ['Couldn\'t connect Google Calendar. Try again.', 'No se pudo conectar Google Calendar. Inténtalo de nuevo.'],
+  'A conexão com o Google Calendar foi cancelada.': ['The Google Calendar connection was canceled.', 'Se canceló la conexión con Google Calendar.'],
+  'Falta a permissão da agenda. Conecte de novo e marque a opção da agenda na tela do Google.': ['Calendar permission is missing. Connect again and check the calendar option on the Google screen.', 'Falta el permiso de la agenda. Conecta de nuevo y marca la opción de la agenda en la pantalla de Google.'],
+  'Seus eventos do Google aparecem só para você. O que você marca aqui vai para o seu Google, sem o nome do paciente.': ['Only you can see your Google events. What you book here goes to your Google calendar, without the patient\'s name.', 'Solo tú ves tus eventos de Google. Lo que reservas aquí va a tu Google, sin el nombre del paciente.'],
+  'Ative a Google Calendar API no projeto do Google Cloud.': ['Enable the Google Calendar API in the Google Cloud project.', 'Activa la Google Calendar API en el proyecto de Google Cloud.'],
+  'O Google não liberou a agenda. Desconecte e conecte de novo, marcando a permissão da agenda.': ['Google didn\'t allow access to the calendar. Disconnect and connect again, checking the calendar permission.', 'Google no permitió el acceso a la agenda. Desconecta y conecta de nuevo, marcando el permiso de la agenda.'],
+  'O Google Calendar não respondeu. Tente de novo em instantes.': ['Google Calendar didn\'t respond. Try again shortly.', 'Google Calendar no respondió. Inténtalo de nuevo en unos instantes.'],
+  'Não foi possível renovar o acesso ao Google. Reconecte o calendário.': ['Couldn\'t renew Google access. Reconnect the calendar.', 'No se pudo renovar el acceso a Google. Vuelve a conectar el calendario.'],
   'Google Calendar conectado.': ['Google Calendar connected.', 'Google Calendar conectado.'],
 };
 export const dicionario = (l: Lingua) => (l === 'pt' ? null : Object.fromEntries(Object.entries(TEXTOS).map(([k, v]) => [k, v[l === 'en' ? 0 : 1]])));

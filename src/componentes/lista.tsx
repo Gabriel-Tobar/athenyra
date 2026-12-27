@@ -28,7 +28,7 @@ function Escolha({ c, org, valor, mudar, props, f }: { c: Campo; org: string; va
   const { dados } = useDados(c.tipo === 'pessoa' ? `/api/orgs/${org}/indicadores?tipo=pessoas` : `/api/orgs/${org}/r/${c.rel}?limite=200${c.rel === 'etapas' && f.pipeline_id ? `&pipeline_id=${f.pipeline_id}` : ''}`);
   const itens: Dado[] = c.tipo === 'pessoa' ? (dados ?? []).filter((p: Dado) => !c.cargos || c.cargos.includes(p.cargo) || p.id === valor) : dados?.itens ?? [];
   useEffect(() => { if (dados && c.obrigatorio && itens.length && (!c.cargos || itens.length === 1) && !itens.some((i) => i.id === valor)) mudar(itens[0]!.id); }, [dados]); // funil único já vem escolhido
-  return <Seletor {...props} valor={valor} mudar={mudar} opcoes={[['', !dados ? t('Carregando...') : c.cargos ? t('Escolha') : t('Nenhum')], ...itens.filter((i) => i.id !== f.id).map((i): Opcao => [i.id, i.nome || i.name || i.title || i.subject || i.description])]} />;
+  return <Seletor {...props} valor={valor} mudar={mudar} opcoes={[['', !dados ? t('Carregando...') : c.cargos ? t('Escolha') : t('Nenhum')], ...itens.filter((i) => i.id !== f.id).map((i): Opcao => [i.id, i.nome || i.name || i.title || i.subject || i.description])]} rodape={c.rel === 'contatos' && dados && !itens.length && <p className="mut sm">{t('Nenhum contato cadastrado para este cliente. Cadastre no CRM dele.')}</p>} />;
 }
 export function Formulario({ nome, ctx, org, item, inicial, fixo = {}, pronto, fechar, extra }: { nome: NomeRecurso; ctx: Ctx; org: string; item?: Dado; inicial?: Dado; fixo?: Dado; pronto: () => void; fechar: () => void; extra?: ReactNode }) {
   const r = recurso(nome)!; const novo = !item; const semOrg = org === 'todas'; const [destino, setDestino] = useState('');

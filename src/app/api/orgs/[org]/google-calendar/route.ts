@@ -1,5 +1,5 @@
 import { rota } from '@/lib/rota';
-import { googleDisponivel, buscarEventos, tokenValido, criarEventoGoogle, atualizarEventoGoogle, revogarAcesso } from '@/lib/google-calendar';
+import { googleDisponivel, buscarEventos, tokenValido, revogarAcesso } from '@/lib/google-calendar';
 import { Erro } from '@/lib/erros';
 
 type P = { org: string };
@@ -25,35 +25,13 @@ export const GET = rota<P>(async ({ q, params, url, acesso }) => {
   }
 });
 
-/** POST: envia um evento do sistema para o Google Calendar. */
-export const POST = rota<P>(async ({ q, params, req, acesso }) => {
-  if (!googleDisponivel()) throw new Erro(503, 'O Google Calendar não está configurado.');
-  const [conn] = await q<Conn>('select * from google_calendar_connections where organization_id=$1 and user_id=$2', [params.org, acesso.id]);
-  if (!conn) throw new Erro(404, 'Conecte o Google Calendar primeiro.');
-
-  const body = await req.json() as { action: string; event_id?: string; title?: string; starts_at?: string; ends_at?: string; status?: string; google_event_id?: string };
-  const token = await tokenValido(q, conn);
-
-  if (body.action === 'criar' && body.title && body.starts_at && body.ends_at) {
-    const gid = await criarEventoGoogle(token, conn.calendar_id, { title: body.title, starts_at: body.starts_at, ends_at: body.ends_at });
-    // Guarda o google_event_id na consulta/horário do sistema.
-    if (body.event_id) await q('update appointments set google_event_id=$2 where id=$1', [body.event_id, gid]);
-    return { google_event_id: gid };
-  }
-
-  if (body.action === 'atualizar' && body.google_event_id && body.title && body.starts_at && body.ends_at) {
-    await atualizarEventoGoogle(token, conn.calendar_id, body.google_event_id, { title: body.title, starts_at: body.starts_at, ends_at: body.ends_at, status: body.status });
-    return { ok: true };
-  }
-
-  throw new Erro(400, 'Ação inválida.');
-});
-
 /** DELETE: desconecta o Google Calendar. */
 export const DELETE = rota<P>(async ({ q, params, acesso }) => {
-  const [conn] = await q<{ id: string; refresh_token: string }>('select id, refresh_token from google_calendar_connections where organization_id=$1 and user_id=$2', [params.org, acesso.id]);
+  const [conn] = await q<{ id: string; refresh_token: string; google_email: string }>('select id, refresh_token, google_email from google_calendar_connections where organization_id=$1 and user_id=$2', [params.org, acesso.id]);
   if (!conn) throw new Erro(404, 'Nenhuma conexão encontrada.');
-  await revogarAcesso(conn.refresh_token, `gcal:${conn.id}`);
   await q('delete from google_calendar_connections where id=$1', [conn.id]);
+  // Revogar vale para a conta Google inteira: só quando nenhuma outra empresa a usa.
+  const outras = await q('select 1 from google_calendar_connections where user_id=$1 and google_email=$2', [acesso.id, conn.google_email]);
+  if (!outras.length) await revogarAcesso(conn.refresh_token, `gcal:${conn.id}`);
   return { ok: true };
 });

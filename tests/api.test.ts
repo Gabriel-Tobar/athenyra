@@ -5,12 +5,14 @@ import { existsSync, mkdtempSync } from 'node:fs';
 import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { pathToFileURL } from 'node:url';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { CONTAS, SENHA, semear } from '../scripts/local/demonstracao';
 import { subirSimulador, totp } from '../scripts/local/supabase-simulado';
 import { bancoDeTeste, type Banco } from './apoio';
+import { subirGoogle } from './google-simulado';
 const porta = () => new Promise<number>((ok) => { const s = createServer().listen(0, '127.0.0.1', () => { const p = (s.address() as { port: number }).port; s.close(() => ok(p)); }); });
-let b: Banco, sim: Awaited<ReturnType<typeof subirSimulador>>, srv: ChildProcess, URL_: string, h: string, t: string, link = ''; let saida = '';
+let google: Awaited<ReturnType<typeof subirGoogle>>; let b: Banco, sim: Awaited<ReturnType<typeof subirSimulador>>, srv: ChildProcess, URL_: string, h: string, t: string, link = ''; let saida = '';
 const segredo = 'segredo-de-teste-com-mais-de-32-caracteres';
 class Navegador {
   pote = new Map<string, string>();
@@ -31,11 +33,12 @@ beforeAll(async () => {
   b = await bancoDeTeste(); await semear(b.admin); [h, t] = (await b.sql(`select id from organizations where kind<>'internal' order by name`)).map((x) => x.id) as [string, string];
   const [p1, p2] = [await porta(), await porta()]; URL_ = `http://localhost:${p2}`;
   sim = await subirSimulador(b.admin, p1, mkdtempSync(join(tmpdir(), 'athenyra-arq-')), (l) => { link = l; });
-  srv = spawn(process.execPath, ['node_modules/next/dist/bin/next', 'start', '-p', String(p2), '-H', 'localhost'], { env: { ...process.env, NODE_ENV: 'production', APP_URL: URL_, SUPABASE_URL: `http://127.0.0.1:${p1}`, SUPABASE_PUBLISHABLE_KEY: 'x', DATABASE_URL: b.urlApp, CHAVE_CRIPTOGRAFIA: Buffer.alloc(32, 7).toString('base64'), N8N_WEBHOOK_SECRET: segredo } });
+  google = await subirGoogle();
+  srv = spawn(process.execPath, ['node_modules/next/dist/bin/next', 'start', '-p', String(p2), '-H', 'localhost'], { env: { ...process.env, NODE_ENV: 'production', APP_URL: URL_, SUPABASE_URL: `http://127.0.0.1:${p1}`, SUPABASE_PUBLISHABLE_KEY: 'x', DATABASE_URL: b.urlApp, CHAVE_CRIPTOGRAFIA: Buffer.alloc(32, 7).toString('base64'), N8N_WEBHOOK_SECRET: segredo, GOOGLE_CLIENT_ID: 'id', GOOGLE_CLIENT_SECRET: 'segredo', GOOGLE_SIMULADO: google.url, NODE_OPTIONS: `--import ${pathToFileURL('tests/google-desvio.mjs')}` } });
   srv.stdout!.on('data', (x) => { saida += x; }); srv.stderr!.on('data', (x) => { saida += x; });
   for (let i = 0; i < 100; i++) { if (await fetch(URL_ + '/api/saude').then((r) => r.ok, () => false)) return; await new Promise((r) => setTimeout(r, 200)); } throw new Error('Servidor não subiu: ' + saida);
 }, 90_000);
-afterAll(async () => { if (srv?.pid) { if (process.platform === 'win32') spawnSync('taskkill', ['/pid', String(srv.pid), '/t', '/f']); else srv.kill(); } await sim?.parar(); await b?.fim(); if (saida.includes('[erro interno]')) console.log(saida); });
+afterAll(async () => { if (srv?.pid) { if (process.platform === 'win32') spawnSync('taskkill', ['/pid', String(srv.pid), '/t', '/f']); else srv.kill(); } await sim?.parar(); await google?.parar(); await b?.fim(); if (saida.includes('[erro interno]')) console.log(saida); });
 
 describe('acesso', () => {
   it('recusa senha errada, origem estranha e quem não entrou', async () => {
@@ -198,6 +201,25 @@ describe('dados', () => {
     const minhas = [{ id: 'agenda' }, { id: 'hoje' }, { id: 'pacientes' }, { id: 'tarefas', oculta: true }, { id: 'equipe' }, { id: 'suporte' }]; expect((await ped('POST', '/acoes/meu-quadro', { paginas: minhas })).s).toBe(200); expect(naoExiste(await marina.pedir('GET', `/app/${c}/tarefas`))).toBe(true); expect((await ped('POST', '/acoes/meu-quadro', { paginas: [...minhas, { id: 'crm' }] })).s).toBe(403);
     expect((await admin.pedir('POST', `/api/orgs/${c}/acoes/quadro`, { paginas: [{ id: 'cofre' }] })).s).toBe(400); expect((await admin.pedir('POST', `/api/orgs/${c}/acoes/quadro`, { paginas: [{ id: 'agenda' }, { id: 'crm', nome: 'Clientes' }] })).s).toBe(200); expect(naoExiste(await marina.pedir('GET', `/app/${c}/crm`))).toBe(false); expect(naoExiste(await marina.pedir('GET', `/app/${c}/hoje`))).toBe(true);
     for (const s of ['', '/agenda', '/crm', '/cadastro', '/financeiro']) expect((await admin.pedir('GET', `/admin/clientes/${c}${s}`)).s, s).toBe(200); expect((await ped('POST', '/acoes/faltas-antes', { taxa: 18.5 })).s).toBe(200); expect((await ped('GET', '/indicadores?tipo=hoje')).d.antes).toBe(18.5);
+  });
+  it('Google Calendar: conecta, mostra os eventos, espelha os horários e desconecta', async () => {
+    const conectar = async (n: Navegador, org: string) => { const i = await n.pedir('GET', `/api/auth/google?org=${org}`); const state = new URL(i.r.headers.get('location')!).searchParams.get('state'); return (await n.pedir('GET', `/api/auth/google/callback?code=x&state=${state}`)).r.headers.get('location'); };
+    const api = `/api/orgs/${h}/google-calendar`; const periodo = '?de=2031-01-01T00:00:00Z&ate=2031-02-01T00:00:00Z'; const ate = async (f: () => boolean) => { for (let i = 0; i < 50 && !f(); i++) await new Promise((r) => setTimeout(r, 100)); expect(f()).toBe(true); };
+    expect((await marina.pedir('GET', '/api/auth/google/callback?code=x&state=forjado')).r.headers.get('location')).toBe(`${URL_}/?gcal=erro`);
+    google.estado.escopo = 'email'; expect(await conectar(marina, h)).toBe(`${URL_}/app/${h}/agenda?gcal=permissao`); google.estado.escopo = 'https://www.googleapis.com/auth/calendar.events';
+    expect(await conectar(marina, t)).toBe(`${URL_}/app/${t}/agenda?gcal=erro`); // empresa de outra pessoa
+    expect(await conectar(marina, h)).toBe(`${URL_}/app/${h}/agenda?gcal=conectado`); expect(await conectar(tiago, h)).toBe(`${URL_}/app/${h}/agenda?gcal=conectado`);
+    const interna = (await b.sql(`select id from organizations where kind='internal'`))[0].id; expect(await conectar(admin, interna)).toBe(`${URL_}/admin/agenda?gcal=conectado`); expect(await conectar(admin, h)).toBe(`${URL_}/admin/clientes/${h}/agenda?gcal=conectado`);
+    expect(naoExiste(await admin.pedir('GET', '/admin/agenda'))).toBe(false);
+    const st = (await marina.pedir('GET', api)).d; expect(st).toMatchObject({ conectado: true, google_email: 'pessoa@gmail.com' }); expect(JSON.stringify(st)).not.toMatch(/token|acesso/); expect((await b.sql('select access_token a from google_calendar_connections')).every((x) => x.a !== 'acesso')).toBe(true);
+    google.eventos.set('fora', { id: 'fora', summary: 'Feriado', start: { date: '2031-01-05' }, end: { date: '2031-01-06' } });
+    expect((await marina.pedir('GET', api + periodo)).d.eventos).toMatchObject([{ id: 'fora', dia_todo: true, starts_at: '2031-01-05' }]);
+    const contato = (await marina.pedir('GET', `/api/orgs/${h}/r/contatos`)).d.itens[0]; const c = await marina.pedir('POST', `/api/orgs/${h}/r/horarios`, { title: 'Reunião', contact_id: contato.id, starts_at: '2031-01-08T13:00:00Z', ends_at: '2031-01-08T14:00:00Z' }); expect(c.s, JSON.stringify(c.d)).toBe(200); const ev = c.d.id.replaceAll('-', '');
+    await ate(() => google.eventos.has(ev)); expect(JSON.stringify(google.eventos.get(ev))).not.toContain(contato.name); expect((await marina.pedir('GET', api + periodo)).d.eventos.length).toBe(1);
+    await marina.pedir('PATCH', `/api/orgs/${h}/r/horarios/${c.d.id}`, { title: 'Outra' }); await ate(() => google.eventos.get(ev)?.summary === 'Outra');
+    await marina.pedir('DELETE', `/api/orgs/${h}/r/horarios/${c.d.id}`); await ate(() => !google.eventos.has(ev));
+    expect((await marina.pedir('DELETE', api)).s).toBe(200); expect(google.estado.revogados).toBe(1); expect((await marina.pedir('GET', api)).d.conectado).toBe(false);
+    await admin.pedir('DELETE', api); expect(google.estado.revogados).toBe(1); // a conexão da organização interna usa a mesma conta
   });
   it('sair encerra a sessão', async () => { await tiago.pedir('POST', '/api/auth/sair', {}); expect((await tiago.pedir('GET', `/api/orgs/${h}/r/tarefas`)).s).toBe(401); });
   it('bloqueia tentativas repetidas de senha', async () => { const n = new Navegador(); let s = 0; for (let i = 0; i < 11; i++) s = (await n.entrar('alvo@x.com', 'x')).s; expect(s).toBe(429); });

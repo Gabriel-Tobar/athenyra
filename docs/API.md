@@ -10,6 +10,8 @@ Todas as rotas em `/api/orgs` exigem sessão, 2FA quando aplicável, mesma orige
 | `GET /api/orgs/:org/indicadores?tipo=` | Dashboards, números, equipe, clientes e `periodos` (meses e semanas que têm relatório) |
 | `POST /api/orgs/:org/arquivos`, `GET, DELETE .../:id` | Documentos |
 | `POST /api/orgs/:org/relatorios`, `GET, DELETE .../:id` | Enviar relatório e excluir (só a equipe), ver e baixar. A lista usa `r/relatorios`, com `q`, `mes` e `semana` |
+| `GET, DELETE /api/orgs/:org/google-calendar` | Conexão da própria pessoa, eventos do Google (`de`, `ate`) e desconectar |
+| `GET /api/auth/google?org=`, `GET /api/auth/google/callback` | Conectar o Google Calendar (OAuth) |
 | `GET /api/orgs/:org/exportar/:recurso` | CSV de contatos e oportunidades |
 | `POST /api/auth/:acao` | Login, senha, criação de conta, cadastro por convite, troca de e-mail e 2FA |
 | `POST /api/webhooks/n8n` | Resultado de execuções |
