@@ -1054,5 +1054,14 @@ const TEXTOS: Record<string, readonly [en: string, es: string]> = {
   'Abrindo relatório': ['Opening report', 'Abriendo informe'],
   'Relatório': ['Report', 'Informe'],
   'Só a equipe Athenyra acrescenta ou retira páginas': ['Only the Athenyra team adds or removes pages', 'Solo el equipo de Athenyra agrega o quita páginas'],
+  'Google Calendar': ['Google Calendar', 'Google Calendar'],
+  'Conectar Google Calendar': ['Connect Google Calendar', 'Conectar Google Calendar'],
+  'Desconectar': ['Disconnect', 'Desconectar'],
+  'Conectado como {0}': ['Connected as {0}', 'Conectado como {0}'],
+  'Desconectar o Google Calendar? Os eventos do Google deixam de aparecer na agenda.': ['Disconnect Google Calendar? Google events will no longer appear on the calendar.', '¿Desconectar Google Calendar? Los eventos de Google dejarán de aparecer en la agenda.'],
+  'Google Calendar desconectado.': ['Google Calendar disconnected.', 'Google Calendar desconectado.'],
+  'Conectando...': ['Connecting...', 'Conectando...'],
+  'Erro ao conectar o Google Calendar.': ['Failed to connect Google Calendar.', 'Error al conectar Google Calendar.'],
+  'Google Calendar conectado.': ['Google Calendar connected.', 'Google Calendar conectado.'],
 };
 export const dicionario = (l: Lingua) => (l === 'pt' ? null : Object.fromEntries(Object.entries(TEXTOS).map(([k, v]) => [k, v[l === 'en' ? 0 : 1]])));
