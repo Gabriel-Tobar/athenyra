@@ -31,8 +31,9 @@ create policy gcal_own_insert on public.google_calendar_connections for insert t
 create policy gcal_own_update on public.google_calendar_connections for update to authenticated using (user_id = auth.uid()) with check (user_id = auth.uid());
 create policy gcal_own_delete on public.google_calendar_connections for delete to authenticated using (user_id = auth.uid());
 
--- Visitante e papel anon não acessam.
+-- Visitante e papel anon não acessam; authenticated opera sob RLS.
 revoke all on public.google_calendar_connections from public, anon;
+grant select, insert, update, delete on public.google_calendar_connections to authenticated;
 
 -- Auditoria leve: só conexão e desconexão, sem tokens.
 create function private.audit_gcal() returns trigger language plpgsql security definer set search_path = '' as $$
