@@ -16,6 +16,7 @@ SaaS multi-tenant de gestão empresarial, automações e IA, para clientes reais
 
 - Tabela nova: migration nova em `supabase/migrations`, chamando `private.protect(...)`, e um exemplo em `tests/isolamento.test.ts`. Nunca editar migration já aplicada em produção.
 - Campo ou recurso novo: `src/modules/recursos.ts` (gera validação, API, lista e formulário).
+- Página de cliente: `src/modules/menus.ts` e a lista `PAGINAS` em `src/modules/quadros.ts`.
 - Operação especial: função no banco que confere a permissão e entrada em `src/modules/acoes.ts`.
 - Todo acesso a dados de negócio passa por `comoPessoa` (`src/lib/db.ts`). `sistema` só chama funções liberadas nominalmente.
 
@@ -70,5 +71,6 @@ SaaS multi-tenant de gestão empresarial, automações e IA, para clientes reais
 - `docs/N8N_INTEGRATION.md`: contrato com o n8n
 - `docs/DEPLOYMENT.md`: como colocar no ar
 - `docs/ROADMAP.md`: fases e pontos em aberto
+- `docs/MVP.md`: primeiro nicho, clínicas odontológicas
 
 Criar conforme as fases: PRD e BUSINESS_RULES. O README público é provisório e não expõe detalhes internos ou de segurança.

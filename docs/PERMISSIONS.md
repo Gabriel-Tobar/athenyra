@@ -60,5 +60,8 @@ O dashboard mostra só os indicadores que o cargo pode ver. Exemplo: o Atendente
 8. **Tipo de conta:** só a equipe Athenyra muda o cargo de alguém. Proprietário e Gerente convidam apenas como Colaborador, bloqueiam, removem e ajustam permissões individuais.
 9. **Ver como cliente:** só Super Admin e Administrador, como Proprietário ou Gerente, sem alterar nada. Cada abertura fica registrada.
 10. Pacientes e clientes finais são contatos: não têm login. Cada empresa vê só os seus, e o Colaborador só os que estão sob a sua responsabilidade.
+    Exceção: o Colaborador também vê, sem alterar, o cadastro de quem está na agenda dele.
 11. Todos alteram o próprio nome, sobrenome, CPF, telefone, e-mail e senha.
-12. Mudanças de cargo e permissão valem na requisição seguinte e são auditadas.
+12. **Páginas do cliente e modelos:** só Super Admin e Administrador personalizam, salvam e aplicam. Esconder uma página não muda permissão.
+13. **Clínicas:** Recepção é o Gerente e Dentista é o Colaborador, só com outro nome na tela. Valem as mesmas permissões da tabela acima.
+14. Mudanças de cargo e permissão valem na requisição seguinte e são auditadas.

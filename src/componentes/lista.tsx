@@ -1,11 +1,12 @@
 'use client';
 import { useEffect, useState, type FormEvent, type ReactNode } from 'react';
 import { t } from './idioma';
+import type { Painel } from '@/modules/quadros';
 import { recurso, type Campo, type NomeRecurso } from '@/modules/recursos';
 import { Acao, api, avisar, data, dataHora, dinheiro, emPrevia, Estado, Etiqueta, Falha, Ic, Modal, num, useDados, Vazio, type Dado } from './ui';
 
-export type Ctx = { org: string; pode: Record<string, 'all' | 'own'>; equipe: string | null; interna: string | null; eu: string };
-const local = (iso: unknown) => { if (!iso) return ''; const d = new Date(String(iso)); return new Date(d.getTime() - d.getTimezoneOffset() * 60_000).toISOString().slice(0, 16); };
+export type Ctx = { org: string; pode: Record<string, 'all' | 'own'>; equipe: string | null; interna: string | null; eu: string; painel?: Painel | null };
+const local = (iso: unknown) => { if (!iso) return ''; const d = new Date(iso as string | number); if (isNaN(+d)) return ''; return new Date(d.getTime() - d.getTimezoneOffset() * 60_000).toISOString().slice(0, 16); };
 const paraTela = (c: Campo, v: any) => (v == null ? (c.tipo === 'sim' ? false : '') : c.tipo === 'dinheiro' ? (v / 100).toFixed(2).replace('.', ',') : c.tipo === 'datahora' ? local(v) : c.tipo === 'hora' ? String(v).slice(0, 5) : c.tipo === 'etiquetas' ? v.join(', ') : c.tipo === 'json' ? JSON.stringify(v, null, 2) : v);
 function paraApi(c: Campo, v: any) {
   if (c.tipo === 'sim') return !!v; if (c.tipo === 'etiquetas') return String(v).split(',').map((x) => x.trim()).filter(Boolean);
@@ -13,11 +14,21 @@ function paraApi(c: Campo, v: any) {
   if (c.tipo === 'dinheiro') return Math.round(Number(String(v).replace(/\./g, '').replace(',', '.')) * 100); if (c.tipo === 'numero') return Number(v); if (c.tipo === 'datahora') return new Date(v).toISOString();
   if (c.tipo === 'json') { try { return JSON.parse(v); } catch { throw new Falha(t('Confira os campos destacados.'), { [c.nome]: t('JSON inválido') }); } } return v;
 }
+/** Clínicas chamam o profissional de "Dentista"; outro negócio, do nome que escolher. */
+export const rotuloDe = (c: Campo | undefined, ctx: Ctx) => (c?.cargos && ctx.painel?.cargos?.collaborator ? t(ctx.painel.cargos.collaborator) : c ? t(c.rotulo) : '');
+/** Lista de pacientes pode ser grande: escolhe digitando o nome ou o telefone. */
+function Buscavel({ c, org, valor, mudar, props, atual }: { c: Campo; org: string; valor: string; mudar: (v: string) => void; props: { id: string }; atual?: string }) {
+  const [q, setQ] = useState(''); const [busca, setBusca] = useState(''); const [nomes, setNomes] = useState<Record<string, string>>({}); useEffect(() => { const r = setTimeout(() => setBusca(q.trim()), 250); return () => clearTimeout(r); }, [q]);
+  const { dados } = useDados(`/api/orgs/${org}/r/${c.rel}?limite=50${busca ? `&q=${encodeURIComponent(busca)}` : ''}`); const itens: Dado[] = dados?.itens ?? []; const nome = nomes[valor] ?? atual; const vai = (v: string) => { const x = itens.find((i) => i.id === v); if (x) setNomes((n) => ({ ...n, [v]: x.name })); mudar(v); };
+  return <div className="escolhe">{(q || dados?.total > 8) && <input type="search" aria-label={t('Buscar por nome ou telefone')} placeholder={t('Buscar por nome ou telefone')} value={q} onChange={(e) => setQ(e.target.value)} />}
+    <select {...props} value={valor} onChange={(e) => vai(e.target.value)}><option value="">{!dados ? t('Carregando...') : busca && !itens.length ? t('Ninguém encontrado') : t('Escolha')}</option>{valor && !itens.some((i) => i.id === valor) && <option value={valor}>{nome ?? t('Escolhido')}</option>}{itens.map((i) => <option key={i.id} value={i.id}>{i.name}{i.phone ? `, ${i.phone}` : ''}</option>)}</select>
+    {busca && dados?.total > 50 && <span className="mut sm">{t('Há mais resultados. Digite mais letras.')}</span>}</div>;
+}
 function Escolha({ c, org, valor, mudar, props, f }: { c: Campo; org: string; valor: string; mudar: (v: string) => void; props: object; f: Dado }) {
   const { dados } = useDados(c.tipo === 'pessoa' ? `/api/orgs/${org}/indicadores?tipo=pessoas` : `/api/orgs/${org}/r/${c.rel}?limite=200${c.rel === 'etapas' && f.pipeline_id ? `&pipeline_id=${f.pipeline_id}` : ''}`);
-  const itens: Dado[] = c.tipo === 'pessoa' ? dados ?? [] : dados?.itens ?? [];
-  useEffect(() => { if (dados && c.obrigatorio && itens.length && !itens.some((i) => i.id === valor)) mudar(itens[0]!.id); }, [dados]); // funil único já vem escolhido
-  return <select {...props} value={valor} onChange={(e) => mudar(e.target.value)}><option value="">{dados ? t('Nenhum') : t('Carregando...')}</option>{itens.filter((i) => i.id !== f.id).map((i) => <option key={i.id} value={i.id}>{i.nome || i.name || i.title || i.subject || i.description}</option>)}</select>;
+  const itens: Dado[] = c.tipo === 'pessoa' ? (dados ?? []).filter((p: Dado) => !c.cargos || c.cargos.includes(p.cargo) || p.id === valor) : dados?.itens ?? [];
+  useEffect(() => { if (dados && c.obrigatorio && itens.length && (!c.cargos || itens.length === 1) && !itens.some((i) => i.id === valor)) mudar(itens[0]!.id); }, [dados]); // funil único já vem escolhido
+  return <select {...props} value={valor} onChange={(e) => mudar(e.target.value)}><option value="">{!dados ? t('Carregando...') : c.cargos ? t('Escolha') : t('Nenhum')}</option>{itens.filter((i) => i.id !== f.id).map((i) => <option key={i.id} value={i.id}>{i.nome || i.name || i.title || i.subject || i.description}</option>)}</select>;
 }
 export function Formulario({ nome, ctx, org, item, inicial, fixo = {}, pronto, fechar, extra }: { nome: NomeRecurso; ctx: Ctx; org: string; item?: Dado; inicial?: Dado; fixo?: Dado; pronto: () => void; fechar: () => void; extra?: ReactNode }) {
   const r = recurso(nome)!; const novo = !item; const semOrg = org === 'todas'; const [destino, setDestino] = useState('');
@@ -27,20 +38,20 @@ export function Formulario({ nome, ctx, org, item, inicial, fixo = {}, pronto, f
   const salvar = async (e: FormEvent) => {
     e.preventDefault(); setErros({}); setGeral('');
     try {
-      if (!alvo) throw new Falha(t('Escolha o cliente.')); const d: Dado = novo ? { ...fixo } : {};
+      if (!alvo) throw new Falha(t('Escolha o cliente.')); if (novo && campos.some((c) => c.rel === 'pacientes' && !f[c.nome])) throw new Falha(t('Confira os campos destacados.'), { contact_id: t('Escolha o paciente') }); if (novo && campos.some((c) => c.cargos && !f[c.nome])) throw new Falha(t('Confira os campos destacados.'), { assigned_to: t('Escolha quem vai atender') }); const d: Dado = novo ? { ...fixo } : {};
       for (const c of campos) { const v = paraApi(c, f[c.nome]); if (v !== undefined && (novo || JSON.stringify(f[c.nome]) !== JSON.stringify(paraTela(c, item[c.nome])))) d[c.nome] = v; }
       if (!novo && !Object.keys(d).length) return fechar(); setIndo(true);
       await api(`/api/orgs/${alvo}/r/${nome}${novo ? '' : '/' + item.id}`, novo ? 'POST' : 'PATCH', d); avisar(novo ? t('{0}: criado com sucesso.', t(r.um)) : t('Alterações salvas.')); pronto(); fechar();
     } catch (x) { setGeral((x as Error).message); if (x instanceof Falha) setErros(x.campos); } finally { setIndo(false); }
   };
   return <Modal titulo={novo ? t('Novo registro: {0}', t(r.um).toLowerCase()) : t(r.um)} fechar={fechar}><form onSubmit={salvar} noValidate>{geral && <p className="aviso bad" role="alert" style={{ marginBottom: 16 }}>{geral}</p>}
-    <fieldset disabled={travado} style={{ border: 0, margin: 0, padding: 0 }}><div className="form">{novo && semOrg && <SeletorCliente valor={destino} mudar={setDestino} interna={nome === 'horarios' ? ctx.interna : null} />}{(alvo || !campos.some((c) => ['rel', 'pessoa'].includes(c.tipo))) && campos.map((c) => { const id = `f-${nome}-${c.nome}`; const mudar = (v: any) => setF((a) => ({ ...a, [c.nome]: v })); const v = f[c.nome];
+    <fieldset disabled={travado} style={{ border: 0, margin: 0, padding: 0 }}><div className="form">{novo && semOrg && <SeletorCliente valor={destino} mudar={setDestino} interna={nome === 'horarios' ? ctx.interna : null} />}{(alvo || !campos.some((c) => ['rel', 'pessoa'].includes(c.tipo))) && campos.map((c) => { const id = `f-${nome}-${c.nome}`; const mudar = (v: any) => setF((a) => ({ ...a, [c.nome]: v, ...(c.nome === 'starts_at' && v && a.starts_at && a.ends_at ? { ends_at: local(Date.parse(a.ends_at) + Date.parse(v) - Date.parse(a.starts_at)) } : {}) })); /* mudar o início leva o fim junto */ const v = f[c.nome];
       const props = { id, 'aria-invalid': !!erros[c.nome], 'aria-describedby': erros[c.nome] ? id + '-e' : undefined, required: c.obrigatorio }; const comum = { ...props, value: v, onChange: (e: { target: { value: string } }) => mudar(e.target.value) };
       const erro = erros[c.nome] && <span className="erro" id={id + '-e'}>{erros[c.nome]}</span>;
       if (c.tipo === 'sim') return <div key={c.nome} className="campo sim toda"><input type="checkbox" id={id} checked={!!v} onChange={(e) => mudar(e.target.checked)} /><label htmlFor={id}>{t(c.rotulo)}</label></div>;
-      return <div key={c.nome} className={`campo ${['longo', 'json'].includes(c.tipo) ? 'toda' : ''}`}><label htmlFor={id}>{t(c.rotulo)}{c.obrigatorio && ' *'}</label>
+      return <div key={c.nome} className={`campo ${['longo', 'json'].includes(c.tipo) ? 'toda' : ''}`}><label htmlFor={id}>{rotuloDe(c, ctx)}{c.obrigatorio && ' *'}</label>
         {c.tipo === 'opcao' ? <select {...comum}>{(c.obrigatorio && novo || v === '') && <option value="">{t('Escolha')}</option>}{Object.entries(c.opcoes!).map(([k, n]) => <option key={k} value={k}>{t(n)}</option>)}</select>
-          : ['rel', 'pessoa'].includes(c.tipo) ? <Escolha c={c} org={alvo} valor={v} mudar={mudar} props={props} f={f} /> : ['longo', 'json'].includes(c.tipo) ? <textarea {...comum} />
+          : c.rel === 'pacientes' ? <Buscavel c={c} org={alvo} valor={v} mudar={mudar} props={props} atual={item?.contact_name ?? inicial?.contact_name} /> : ['rel', 'pessoa'].includes(c.tipo) ? <Escolha c={c} org={alvo} valor={v} mudar={mudar} props={props} f={f} /> : ['longo', 'json'].includes(c.tipo) ? <textarea {...comum} />
           : <input {...comum} type={({ data: 'date', datahora: 'datetime-local', hora: 'time', email: 'email', telefone: 'tel', numero: 'number' } as Dado)[c.tipo] ?? 'text'} inputMode={c.tipo === 'dinheiro' ? 'decimal' : undefined} placeholder={c.tipo === 'etiquetas' ? t('Separe por vírgulas') : c.tipo === 'dinheiro' ? '0,00' : undefined} />}{erro}</div>; })}</div></fieldset>
     {extra}<div className="pe">{!novo && !r.semExcluir && (ctx.pode[`${r.modulo}.delete`] === 'all') && <span className="esq"><Acao className="btn perigo" confirmar={t('Excluir este registro? Isso não pode ser desfeito.')} ok={t('Registro excluído.')} fazer={async () => { await api(`/api/orgs/${alvo}/${nome === 'documentos' ? 'arquivos' : 'r/' + nome}/${item.id}`, 'DELETE'); pronto(); fechar(); }}>{t('Excluir')}</Acao></span>}
       <button type="button" className="btn sec" onClick={fechar}>{t('Fechar')}</button>{!travado && campos.length > 0 && <button className="btn" disabled={indo}>{indo ? t('Salvando...') : t('Salvar')}</button>}</div></form></Modal>;
@@ -59,12 +70,12 @@ export function Celula({ nome, col, x }: { nome: NomeRecurso; col: string; x: Da
   if (typeof v === 'boolean') return <Etiqueta v={v ? 'active' : col === 'success' ? 'error' : ''} texto={col === 'success' ? (v ? t('Sucesso') : t('Falha')) : v ? t('Sim') : t('Não')} />;
   if (nome === 'auditoria' && col === 'action') return <>{t(ENTIDADE[v] ?? v)}</>; if (col === 'changes') return <>{Object.keys(v).join(', ') || '–'}</>; return <>{v == null || v === '' ? '–' : String(v)}</>;
 }
-const CAB: Record<string, string> = { organization_id: 'Cliente', created_at: 'Quando', started_at: 'Quando', protocol: 'Protocolo', size_bytes: 'Tamanho', created_by: 'Autor', actor_id: 'Quem', action: 'Ação', entity: 'Tabela', changes: 'Campos', success: 'Resultado', result: 'Detalhe', message: 'Ocorrência' };
+const CAB: Record<string, string> = { last_visit_at: 'Última consulta', organization_id: 'Cliente', created_at: 'Quando', started_at: 'Quando', protocol: 'Protocolo', size_bytes: 'Tamanho', created_by: 'Autor', actor_id: 'Quem', action: 'Ação', entity: 'Tabela', changes: 'Campos', success: 'Resultado', result: 'Detalhe', message: 'Ocorrência' };
 export function Lista({ nome, ctx, org = ctx.org, fixo, filtro, acoes, detalhe, vazio, semFiltro }: { nome: NomeRecurso; ctx: Ctx; org?: string; fixo?: Dado; filtro?: Record<string, string>; acoes?: (recarregar: () => void) => ReactNode; detalhe?: (x: Dado, recarregar: () => void) => ReactNode; vazio?: string; semFiltro?: boolean }) {
   const r = recurso(nome)!; const [q, setQ] = useState(''); const [busca, setBusca] = useState(''); const [filtros, setFiltros] = useState<Record<string, string>>({}); const [pagina, setPagina] = useState(1); const [aberto, setAberto] = useState<Dado | 'novo' | null>(null);
   useEffect(() => { const espera = setTimeout(() => { setBusca(q); setPagina(1); }, 300); return () => clearTimeout(espera); }, [q]);
   const p = new URLSearchParams({ pagina: String(pagina), ...(busca ? { q: busca } : {}), ...filtros, ...fixo, ...filtro }); const de = useDados(`/api/orgs/${org}/r/${nome}?${p}`);
-  const cols = (r.colunas ?? r.campos.map((c) => c.nome)).filter((c) => c !== 'organization_id' || org === 'todas'); const rotulo = (c: string) => t(r.campos.find((k) => k.nome === c)?.rotulo.replace(/ \(.*/, '') ?? CAB[c] ?? c); const opcoes = r.campos.filter((c) => c.tipo === 'opcao' && cols.includes(c.nome));
+  const cols = (r.colunas ?? r.campos.map((c) => c.nome)).filter((c) => c !== 'organization_id' || org === 'todas'); const rotulo = (c: string) => { const k = r.campos.find((x) => x.nome === c); return k?.cargos ? rotuloDe(k, ctx) : t(k?.rotulo.replace(/ \(.*/, '') ?? CAB[c] ?? c); }; const opcoes = r.campos.filter((c) => c.tipo === 'opcao' && cols.includes(c.nome));
   const cria = !r.semCriar && ctx.pode[`${r.modulo}.edit`]; const numero = (c: string) => ['dinheiro', 'numero'].includes(r.campos.find((k) => k.nome === c)?.tipo ?? '') || c === 'size_bytes'; const abre = !!r.campos.length && !r.semEditar || !!detalhe;
   return <section className="card">{!semFiltro && <div className="filtros">{r.busca && <div className="busca"><input type="search" aria-label={t('Buscar')} placeholder={t('Buscar')} value={q} onChange={(e) => setQ(e.target.value)} /></div>}
       {opcoes.map((c) => <select key={c.nome} aria-label={t(c.rotulo)} value={filtros[c.nome] ?? ''} onChange={(e) => { setPagina(1); setFiltros(({ [c.nome]: _, ...o }) => (e.target.value ? { ...o, [c.nome]: e.target.value } : o)); }}><option value="">{t(c.rotulo)}{t(': todos')}</option>{Object.entries(c.opcoes!).map(([k, n]) => <option key={k} value={k}>{t(n)}</option>)}</select>)}

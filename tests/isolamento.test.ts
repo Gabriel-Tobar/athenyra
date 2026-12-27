@@ -19,6 +19,7 @@ const ex: Record<string, (org: string, r: Record<string, string>) => Record<stri
   automation_versions: (_, r) => ({ automation_id: r.automations, version: Math.floor(Math.random() * 1e6) }), automation_runs: (_, r) => ({ automation_id: r.automations, success: false, started_at: '2026-01-01' }),
   automation_errors: (_, r) => ({ run_id: r.automation_runs, automation_id: r.automations, message: 'x' }), automation_error_details: (_, r) => ({ error_id: r.automation_errors, detail: 'segredo técnico' }),
   integrations: () => ({ kind: 'n8n', name: 'x' }), integration_secrets: (_, r) => ({ integration_id: r.integrations, ciphertext: 'x' }), ai_agents: () => ({ name: 'x' }),
+  client_boards: () => ({ config: { paginas: [{ id: 'agenda' }] } }), reminders: () => ({ kind: 'confirm', template: 'x' }), reminder_sends: (_, r) => ({ appointment_id: r.appointments, kind: 'confirm' }),
   notifications: () => ({ user_id: u.donoB, title: 'x' }),
 };
 const internas = ['client_accounts', 'client_notes', 'contracts', 'ticket_notes', 'subscriptions', 'invoices', 'payments', 'cost_entries', 'automation_versions', 'automation_error_details', 'integrations', 'integration_secrets', 'ai_agents'];
@@ -149,6 +150,45 @@ describe('cargos', () => {
     await b.como(u.super!, 'select private.set_staff_access($1,$2,true)', [u.atend, o.b], 'aal2');
     expect(await ver('espec', 'automation_versions')).toBe(1); expect(await ver('atend', 'automation_versions')).toBe(0);
     expect(await ver('espec', 'invoices')).toBe(0); expect(await ver('atend', 'tickets')).toBe(1); expect(await ver('atend', 'contacts')).toBe(0);
+  });
+});
+
+describe('quadros, modelos e clínica', () => {
+  const quadro = (paginas: string[]) => JSON.stringify({ paginas: paginas.map((id) => ({ id })), cargos: { manager: 'Recepção', collaborator: 'Dentista' } });
+  it('só a equipe com permissão personaliza; o cliente apenas lê o próprio quadro', async () => {
+    const por = (q: string, org: string, aal = 'aal2') => b.como(u[q]!, 'select private.set_board($1,$2)', [org, quadro(['hoje', 'agenda', 'pacientes'])], aal); const interna = (await b.sql(`select id from organizations where kind='internal'`))[0].id;
+    for (const q of ['donoA', 'gerente', 'colab', 'donoB', 'espec', 'atend', 'ninguem']) await expect(por(q, o.a!), q).rejects.toMatchObject({ code: '42501' }); await expect(por('super', o.a!, 'aal1')).rejects.toMatchObject({ code: '42501' }); await expect(por('super', interna)).rejects.toMatchObject({ code: '42501' });
+    for (const ruim of ['{}', '{"paginas":[]}', '{"paginas":[{"id":"<b>"}]}', '{"paginas":"x"}']) await expect(b.como(u.super!, 'select private.set_board($1,$2)', [o.a, ruim], 'aal2'), ruim).rejects.toMatchObject({ code: '23514' });
+    await por('super', o.a!); expect((await b.como(u.colab!, 'select organization_id o from client_boards')).rows).toEqual([{ o: o.a }]); expect(await barrado(b.como(u.donoA!, `update client_boards set config='{}'`))).toBe(true);
+    expect((await b.sql('select kind from reminders where organization_id=$1 order by kind', [o.a])).map((x) => x.kind)).toEqual(['confirm', 'missed', 'reminder', 'return']);
+  });
+  it('modelo: leva só estrutura, nenhum dado; cliente não vê nem aplica', async () => {
+    const segredo = 'Paciente Sigiloso'; const c = (await b.sql(`insert into contacts (organization_id,name,phone,kind) values ($1,$2,'(11) 95555-0000','customer') returning id`, [o.a, segredo]))[0].id;
+    await b.sql(`insert into appointments (organization_id,title,contact_id,starts_at,ends_at,notes) values ($1,'Consulta',$2,'2025-02-03T10:00Z','2025-02-03T11:00Z',$3)`, [o.a, c, segredo]); await b.sql(`insert into tasks (organization_id,title) values ($1,$2)`, [o.a, 'Remarcar: ' + segredo]);
+    await b.sql(`insert into automations (organization_id,name,status) values ($1,'Robô do modelo','active')`, [o.a]); await b.sql(`update reminders set template='Texto próprio {nome}' where organization_id=$1 and kind='confirm'`, [o.a]);
+    const salvar = (q: string, aal = 'aal2') => b.como(u[q]!, `select private.save_template($1,null,'Modelo teste','Odontologia','x') id`, [o.a], aal); for (const q of ['donoA', 'gerente', 'espec', 'atend', 'donoB']) await expect(salvar(q), q).rejects.toMatchObject({ code: '42501' });
+    const m = (await salvar('super')).rows[0].id; const [{ content }] = await b.sql('select content from board_templates where id=$1', [m]); expect(JSON.stringify(content)).not.toMatch(/Sigiloso|95555/); expect(Object.keys(content).sort()).toEqual(['automacoes', 'avisos', 'funis', 'horarios', 'motivos', 'painel']);
+    for (const q of ['donoA', 'gerente', 'colab', 'donoB', 'ninguem']) { expect((await b.como(u[q]!, 'select 1 from board_templates')).rowCount, q).toBe(0); expect(await barrado(b.como(u[q]!, 'delete from board_templates'))).toBe(true); await expect(b.como(u[q]!, 'select private.apply_template($1,$2)', [o.a, m]), q).rejects.toMatchObject({ code: '42501' }); }
+    expect(await barrado(b.como(u.atend!, 'delete from board_templates', [], 'aal2'))).toBe(true); expect(await barrado(b.como(u.super!, 'update board_templates set content=$1', ['{}'], 'aal2'))).toBe(true);
+    // Cliente que já existe: nada é apagado, e aplicar duas vezes não duplica.
+    const conta = async () => (await b.sql(`select (select count(*) from contacts where organization_id=$1) c,(select count(*) from pipelines where organization_id=$1) p,(select count(*) from pipeline_stages where organization_id=$1) e,(select count(*) from loss_reasons where organization_id=$1) m,(select count(*) from business_hours where organization_id=$1) h,(select count(*) from reminders where organization_id=$1) r,(select count(*) from automations where organization_id=$1) a`, [o.b]))[0];
+    const antes = await conta(); const aplicar = () => b.como(u.super!, 'select private.apply_template($1,$2)', [o.b, m], 'aal2'); await aplicar(); const depois = await conta(); for (const k of Object.keys(antes)) expect(Number(depois[k]), k).toBeGreaterThanOrEqual(Number(antes[k])); expect(depois.c).toBe(antes.c); await aplicar(); expect(await conta()).toEqual(depois);
+    expect((await b.sql(`select status from automations where organization_id=$1 and name='Robô do modelo'`, [o.b]))[0].status).toBe('disabled'); expect((await b.sql(`select template from reminders where organization_id=$1 and kind='confirm'`, [o.b]))[0].template).toBe('x'); // o que o cliente já tinha fica
+    // Cliente novo nasce igual ao modelo.
+    const novo = (await b.como(u.super!, `with n as materialized (select private.create_client('company','Clínica Nova','33444555000181',null,null) id) select id from n`, [], 'aal2')).rows[0].id; await aplicarNovo(novo, m); expect((await b.sql('select segment from client_accounts where organization_id=$1', [novo]))[0].segment).toBe('Odontologia');
+  });
+  const aplicarNovo = (org: string, m: string) => b.como(u.super!, 'select private.apply_template($1,$2)', [org, m], 'aal2');
+  it('falta vira uma tarefa só, da recepção, e se desfaz quando a falta é corrigida', async () => {
+    const c = (await b.sql(`insert into contacts (organization_id,name,kind) values ($1,'Bia','customer') returning id`, [o.a]))[0].id; const a = (await b.sql(`insert into appointments (organization_id,title,contact_id,assigned_to,starts_at,ends_at) values ($1,'Consulta',$2,$3,now()-interval '2 hours',now()-interval '1 hour') returning id`, [o.a, c, u.colab]))[0].id;
+    const st = (s: string) => b.como(u.colab!, 'update appointments set status=$2 where id=$1', [a, s]); const tarefa = () => b.sql('select title,status,assigned_to,priority from tasks where appointment_id=$1', [a]);
+    await st('no_show'); expect(await tarefa()).toEqual([{ title: 'Remarcar: Bia', status: 'todo', assigned_to: null, priority: 'high' }]); expect((await b.como(u.gerente!, 'select 1 from tasks where appointment_id=$1', [a])).rowCount).toBe(1); expect((await b.como(u.colab!, 'select 1 from tasks where appointment_id=$1', [a])).rowCount).toBe(0);
+    await st('done'); expect((await tarefa())[0].status).toBe('done'); await st('no_show'); expect((await tarefa()).map((x) => x.status)).toEqual(['todo']);
+    await b.sql(`update reminders set active=false where organization_id=$1 and kind='missed'`, [o.a]); const d = (await b.sql(`insert into appointments (organization_id,title,contact_id,starts_at,ends_at,status) values ($1,'Consulta',$2,now()-interval '9 hours',now()-interval '8 hours','no_show') returning id`, [o.a, c]))[0].id; expect(await b.sql('select 1 from tasks where appointment_id=$1', [d])).toEqual([]);
+  });
+  it('dentista vê só os pacientes da própria agenda, e só para leitura', async () => {
+    const c = (await b.sql(`insert into contacts (organization_id,name,kind) values ($1,'Do outro','customer'),($1,'Da minha agenda','customer') returning id`, [o.a])).map((x) => x.id); const ver = async (q: string) => (await b.como(u[q]!, 'select id from contacts where id=any($1)', [c])).rows.map((x) => x.id);
+    expect(await ver('colab2')).toEqual([]); await b.sql(`insert into appointments (organization_id,title,contact_id,assigned_to,starts_at,ends_at) values ($1,'Consulta',$2,$3,'2028-01-03T10:00Z','2028-01-03T11:00Z')`, [o.a, c[1], u.colab2]);
+    expect(await ver('colab2')).toEqual([c[1]]); expect(await ver('colab')).toEqual([]); expect((await b.como(u.colab2!, `update contacts set name='x' where id=$1`, [c[1]])).rowCount).toBe(0); expect((await ver('gerente')).length).toBe(2); expect(await ver('donoB')).toEqual([]);
   });
 });
 

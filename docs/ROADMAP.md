@@ -12,7 +12,9 @@
 | 8. Automações | Parcial | Comandar o n8n (ativar e pausar de verdade), importar fluxos direto dele e executar os agentes de IA |
 | 9. Lançamento | A fazer | Revisão de segurança, backups testados, tarefas agendadas e hospedagem |
 
-Diferenciais ainda não iniciados: Intelligence, Templates e Onboarding.
+**MVP para clínicas:** pronto, em teste com a RaquiOdonto. Veja `docs/MVP.md`. Modelos (snapshots) fazem parte dele.
+
+Diferenciais ainda não iniciados: Intelligence e Onboarding.
 
 ## Pontos em aberto
 

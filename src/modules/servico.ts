@@ -19,12 +19,12 @@ const resumoExecucoes = `left join lateral (select count(*) runs, count(*) filte
 const base = (r: Recurso) => `select t.*${r.extras ? ', ' + r.extras : ''} from ${r.tabela} t ${r.tabela === 'automations' ? resumoExecucoes : ''}`;
 
 export async function listar(q: Consulta, nome: string, org: string, busca: URLSearchParams, limite = 50) {
-  const r = achar(nome); const v: unknown[] = []; const onde = ['true']; const p = (x: unknown) => `$${v.push(x)}`;
+  const r = achar(nome); const v: unknown[] = []; const onde = [r.onde ?? 'true']; const p = (x: unknown) => `$${v.push(x)}`;
   if (org !== 'todas') onde.push(`t.organization_id=${p(org)}`); else if (busca.get('clientes') === '1') onde.push(`t.organization_id in (select id from organizations where kind<>'internal')`);
   const texto = busca.get('q')?.trim().slice(0, 100);
   if (texto && r.busca) { const alvo = p(`%${texto.replace(/[\\%_]/g, '\\$&')}%`); onde.push(`(${r.busca.map((b) => `t.${b} ilike ${alvo}`).join(' or ')})`); }
   for (const f of r.campos) if (['opcao', 'rel', 'pessoa'].includes(f.tipo) && busca.get(f.nome)) onde.push(`t.${f.nome}=${p(busca.get(f.nome))}`);
-  if (nome === 'horarios') { if (busca.get('de')) onde.push(`t.ends_at > ${p(busca.get('de'))}`); if (busca.get('ate')) onde.push(`t.starts_at < ${p(busca.get('ate'))}`); }
+  if (r.tabela === 'appointments') { if (busca.get('de')) onde.push(`t.ends_at > ${p(busca.get('de'))}`); if (busca.get('ate')) onde.push(`t.starts_at < ${p(busca.get('ate'))}`); }
   const comoCliente = busca.get('como') === 'cliente'; if (comoCliente && nome === 'documentos') onde.push('not t.internal');
   const pagina = Math.min(Math.max(Math.trunc(Number(busca.get('pagina'))) || 1, 1), 10_000);
   const tam = Math.min(Math.max(Math.trunc(Number(busca.get('limite'))) || limite, 1), limite === 50 ? 200 : limite);
@@ -49,6 +49,7 @@ async function conferirAgenda(q: Consulta, org: string, d: Record<string, unknow
   if (x?.fora) throw new Erro(409, 'Este horário está fora do funcionamento da empresa.');
 }
 function conferir(nome: string, d: Record<string, unknown>) {
+  if (typeof d.birth_date === 'string' && (d.birth_date > new Date().toISOString().slice(0, 10) || d.birth_date <= '1900-01-01')) throw new Erro(400, 'Confira os campos destacados.', { birth_date: 'Data inválida' });
   if (nome === 'oportunidades' && d.status === 'lost' && !d.loss_reason_id) throw new Erro(400, 'Informe o motivo da perda.', { loss_reason_id: 'Escolha o motivo' });
   if (d.starts_at && d.ends_at && new Date(String(d.ends_at)) <= new Date(String(d.starts_at))) throw new Erro(400, 'O fim precisa ser depois do início.', { ends_at: 'Depois do início' });
 }
@@ -56,7 +57,7 @@ const valor = (x: unknown) => (x && typeof x === 'object' && !Array.isArray(x) ?
 export async function criar(q: Consulta, nome: string, org: string, dados: unknown) {
   const r = achar(nome); if (r.semCriar) throw new Erro(405, 'Ação não disponível.');
   const d = validar(validador(r, 'criar'), dados) as Record<string, unknown>; conferir(nome, d);
-  if (nome === 'horarios') await conferirAgenda(q, org, d);
+  if (r.tabela === 'appointments') await conferirAgenda(q, org, d); Object.assign(d, r.fixos);
   const k = Object.keys(d).filter((x) => d[x] !== undefined);
   const [x] = await q<{ id: string }>(`insert into ${r.tabela} (organization_id${k.map((n) => ',' + n).join('')}) values ($1${k.map((_, i) => `,$${i + 2}`).join('')}) returning id`, [org, ...k.map((n) => valor(d[n]))]);
   return x!;
@@ -66,7 +67,8 @@ export async function alterar(q: Consulta, nome: string, org: string, id: string
   const d = validar(validador(r, 'alterar'), dados) as Record<string, unknown>;
   const k = Object.keys(d).filter((x) => d[x] !== undefined); if (!k.length) throw new Erro(400, 'Nada para alterar.');
   const antes = await obter(q, nome, org, id); const depois = { ...antes, ...d }; conferir(nome, depois);
-  if (nome === 'horarios' && ['starts_at', 'ends_at', 'assigned_to', 'status'].some((n) => n in d)) await conferirAgenda(q, org, depois);
+  // Confirmar um horário que já estava marcado não precisa conferir a agenda de novo.
+  if (r.tabela === 'appointments' && (['starts_at', 'ends_at', 'assigned_to'].some((n) => n in d) || ('status' in d && !['scheduled', 'confirmed'].includes(String(antes.status))))) await conferirAgenda(q, org, depois);
   if (nome === 'cobrancas' && antes.status === 'paid') throw new Erro(409, 'Uma cobrança paga não pode ser alterada.');
   const m = await q(`update ${r.tabela} set ${k.map((n, i) => `${n}=$${i + 3}`).join(',')} where id=$1 and organization_id=$2 returning id`, [id, org, ...k.map((n) => valor(d[n]))]);
   if (!m.length) throw new Erro(403, 'Você pode ver este registro, mas não alterar.');

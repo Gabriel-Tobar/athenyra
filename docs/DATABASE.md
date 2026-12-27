@@ -42,6 +42,7 @@ Status: implementado em `supabase/migrations`, que é a fonte exata dos campos.
 | 5, Agenda | `appointments`, `business_hours`, `calendar_blocks` |
 | 5, Tarefas | `projects`, `tasks`, `task_comments` |
 | 5, Avisos | `notifications` |
+| MVP, Clínicas | `client_boards` (páginas de cada cliente), `board_templates` (modelos), `reminders` (textos e prazos dos avisos), `reminder_sends` (mensagens abertas) |
 | 6, Atendimento | `tickets`, `ticket_messages`, `ticket_notes`, `channels`, `conversations`, `messages`, `conversation_notes` |
 | 7, Números | `plans`, `subscriptions`, `invoices`, `payments`, `cost_entries`, `report_schedules` |
 | 8, Automações | `automations`, `automation_versions`, `automation_runs`, `automation_errors`, `automation_error_details`, `integrations`, `integration_secrets`, `ai_agents` |
@@ -63,6 +64,13 @@ organizations ─┬─ contacts ─┬─ deals ─ pipeline_stages ─ pipelin
 ```
 
 A própria Athenyra é uma organização. Por isso, o CRM, a agenda e as tarefas internas usam as mesmas tabelas, com o mesmo isolamento.
+
+## Clínicas e modelos
+
+- **Paciente** é um `contacts` com `kind = 'customer'`, `birth_date` e `no_messages`. **Consulta** é um `appointments`. Não há tabela com dado de saúde.
+- Marcar `no_show` cria uma tarefa ligada por `tasks.appointment_id`, uma por consulta. Corrigir a situação conclui a tarefa.
+- `organizations.baseline_no_show` guarda a taxa de faltas de antes do sistema.
+- `board_templates` não pertence a nenhuma organização e só a equipe Athenyra lê. `private.save_template` copia páginas, funis, motivos, campos, horários, avisos e automações. `private.apply_template` só acrescenta em cliente que já existe; em cliente criado na mesma operação, substitui o padrão.
 
 ## Estratégia de RLS
 

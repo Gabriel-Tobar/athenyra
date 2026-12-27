@@ -42,6 +42,9 @@ Valores do tema claro. Os do escuro ficam em `:root[data-tema=escuro]`, repetido
 - **Ver como cliente:** faixa preta fixa em cima, com o nome do cliente e a saída.
 - **Embaixo:** barra flutuante só com ícones. O nome aparece ao passar o mouse ou focar, e sempre existe para leitores de tela.
 - **Clientes:** quadros agrupados em "Precisam de atenção", "Tudo certo" e "Suspensos". Dentro de cada um, seções daquele cliente.
+- **Hoje:** quatro números, as consultas do dia e, ao lado, as filas de quem precisa de mensagem.
+- **Páginas de cada cliente:** ordem e nomes em Personalizar. A barra leva até 7; as demais vão para o menu do perfil. Regras em `src/modules/quadros.ts`.
+- **Modelos:** aba dentro de Clientes.
 - Toda página reserva espaço embaixo para a barra não cobrir o conteúdo.
 - Onde cada página aparece é definido em `src/modules/menus.ts`.
 
@@ -59,7 +62,7 @@ Valores do tema claro. Os do escuro ficam em `:root[data-tema=escuro]`, repetido
 
 ## Componentes
 
-Em `src/componentes`: `ui.tsx` (base), `fundo.tsx`, `lista.tsx` (listas, formulários e conversas), `modulos.tsx` (telas), `paineis.tsx` (início, clientes, automações e pessoas), `casca.tsx` (moldura) e `acesso.tsx` (login).
+Em `src/componentes`: `ui.tsx` (base), `fundo.tsx`, `lista.tsx` (listas, formulários e conversas), `modulos.tsx` (telas), `paineis.tsx` (início, clientes, automações e pessoas), `casca.tsx` (moldura) , `clinica.tsx` (Hoje, pacientes e avisos), `modelos.tsx` (personalizar e modelos) e `acesso.tsx` (login).
 
 ## Textos
 

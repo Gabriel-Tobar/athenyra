@@ -1,4 +1,6 @@
 import { createHmac } from 'node:crypto';
+import { linkWhatsapp, montar, whatsapp } from '@/modules/avisos';
+import { abrirPagina, ESQUEMA, menuDoCliente, PAGINAS, secoesDoQuadro } from '@/modules/quadros';
 import { describe, expect, it } from 'vitest';
 import { assinaturaValida, cifrar, decifrar } from '@/lib/cripto';
 import { escreverCsv, lerCsv } from '@/modules/csv';
@@ -29,5 +31,21 @@ describe('regras puras', () => {
   });
   it('nenhum recurso aceita campos de controle vindos do navegador', () => {
     for (const r of Object.values(RECURSOS)) for (const k of ['organization_id', 'created_by', 'id', 'storage_path']) expect(validador(r, 'alterar').safeParse({ [k]: 'x' }).success).toBe(false);
+  });
+});
+
+describe('avisos e quadros', () => {
+  it('telefone vira número do WhatsApp só quando está completo', () => {
+    expect(['(11) 95555-0000', '011 95555-0000', '+55 11 95555-0000', '5511955550000', '(11) 3555-0000', '+1 415 555 0100'].map(whatsapp)).toEqual(['5511955550000', '5511955550000', '5511955550000', '5511955550000', '551135550000', '14155550100']); expect(['', null, '95555-0000', '55 1234', 'abc'].map((x) => whatsapp(x))).toEqual([null, null, null, null, null]);
+  });
+  it('mensagem usa o primeiro nome e o fuso da clínica, e vai codificada', () => {
+    const d = { nome: 'Ana Souza', clinica: 'Raqui & Cia', inicio: '2027-03-10T17:30:00Z', fuso: 'America/Sao_Paulo' }; expect(montar('{nome}, {clinica}: {dia} às {hora} {x}', d)).toBe('Ana, Raqui & Cia: quarta-feira, 10/03 às 14:30 {x}');
+    expect(linkWhatsapp('(11) 95555-0000', 'a & b?')).toBe('https://wa.me/5511955550000?text=a%20%26%20b%3F');
+  });
+  it('quadro: ordem, nomes, permissão e limite da barra', () => {
+    const tudo = Object.fromEntries(WORKSPACE.map((m) => [m[3], 'all'])); const p = { paginas: [{ id: 'pacientes', nome: 'Clientes' }, { id: 'agenda' }] }; const ids = (x: readonly (readonly unknown[])[]) => x.map((m) => m[0]);
+    expect(ids(menuDoCliente(WORKSPACE, null, tudo))).not.toContain('hoje'); expect(ids(menuDoCliente(WORKSPACE, p, tudo))).toEqual(['pacientes', 'agenda', 'perfil', 'configuracoes', 'notificacoes']); expect(menuDoCliente(WORKSPACE, p, tudo)[0]![1]).toBe('Clientes'); expect(ids(menuDoCliente(WORKSPACE, p, { 'agenda.view': 'own' }))).toEqual(['agenda', 'perfil', 'configuracoes', 'notificacoes']);
+    expect(abrirPagina(WORKSPACE, p, tudo, 'crm')).toBeNull(); expect(abrirPagina(WORKSPACE, p, { 'agenda.view': 'own' }, 'pacientes')?.negado).toBe(true); expect(abrirPagina(WORKSPACE, p, tudo)?.item[0]).toBe('pacientes');
+    const cheio = { paginas: PAGINAS.map((x) => ({ id: x[0] })) }; expect(menuDoCliente(WORKSPACE, cheio, tudo).filter((m) => m[4] === 'barra').length).toBe(7); expect(ESQUEMA.safeParse({ paginas: [{ id: 'agenda' }, { id: 'agenda' }] }).success).toBe(false); expect(ids(secoesDoQuadro(p, Object.fromEntries(QUADRO.map((s) => [s[3], 'all']))))).toEqual(['pacientes', 'agenda', 'financeiro', 'cadastro']);
   });
 });
