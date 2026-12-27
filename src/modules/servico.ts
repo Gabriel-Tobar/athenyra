@@ -29,6 +29,8 @@ export async function listar(q: Consulta, nome: string, org: string, busca: URLS
     const mes = busca.get('mes'), semana = busca.get('semana'); if (mes && /^\d{4}-(0[1-9]|1[0-2])$/.test(mes)) { const m = p(`${mes}-01`); onde.push(`t.starts_on < ${m}::date + interval '1 month' and t.ends_on >= ${m}::date`); }
     if (semana && /^\d{4}-\d{2}-\d{2}$/.test(semana)) onde.push(`t.period='week' and t.starts_on=${p(semana)}`);
   }
+  if (r.tabela === 'cash_entries' && /^\d{4}-(0[1-9]|1[0-2])$/.test(busca.get('mes') ?? '')) { const m = p(`${busca.get('mes')}-01`); const no = (col: string) => `(t.${col}>=${m}::date and t.${col}<${m}::date + interval '1 month')`; onde.push(`(${no('due_date')} or ${no('settled_on')})`); }
+  if (r.tabela === 'conversations' && busca.get('automation_id')) onde.push(`t.automation_id=${p(busca.get('automation_id'))}`);
   const comoCliente = busca.get('como') === 'cliente'; if (comoCliente && nome === 'documentos') onde.push('not t.internal');
   const pagina = Math.min(Math.max(Math.trunc(Number(busca.get('pagina'))) || 1, 1), 10_000);
   const tam = Math.min(Math.max(Math.trunc(Number(busca.get('limite'))) || limite, 1), limite === 50 ? 200 : limite);

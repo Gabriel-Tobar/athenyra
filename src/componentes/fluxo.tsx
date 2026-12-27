@@ -1,0 +1,38 @@
+'use client';
+import { useLayoutEffect, useRef, useState, type PointerEvent } from 'react';
+import { exemplo, mapaDe, type No } from '@/modules/fluxos';
+import { t } from './idioma';
+import { Fio, type Ctx } from './lista';
+import { Ocorrencias } from './modulos';
+import { Abas, dataHora, Estado, Ic, Modal, num, useDados, Vazio, type Dado } from './ui';
+
+const L = 190, A = 92, DX = 250, DY = 140, M = 40; const TIPO: Record<No['tipo'], string> = { gatilho: 'Quando começa', ia: 'Inteligência artificial', acao: 'Ação', decisao: 'Decisão' };
+/** Como a automação trabalha: mapa das etapas, conversas em que ela atua e problemas. Só leitura. */
+export function Fluxo({ x, ctx, fechar }: { x: Dado; ctx: Ctx; fechar: () => void }) {
+  const [aba, setAba] = useState('mapa'); const e = x.demo ? exemplo(x.type) : null; const abas: [string, string][] = [['mapa', t('Mapa')], ...(e || ctx.pode['conversations.view'] ? [['conversas', t('Conversas')] as [string, string]] : []), ['problemas', x.problems ? t('Problemas ({0})', num(x.problems)) : t('Problemas')]];
+  return <Modal titulo={x.name} className="leitor fluxo" fechar={fechar}><div className="leitor-info"><div className="linha"><span className={`tag ${x.status === 'active' ? 'ok' : 'warn'}`}>{x.status === 'active' && <span className="vivo" />}{x.status === 'active' ? t('Trabalhando agora') : x.status === 'paused' ? t('Pausada') : t('Desativada')}</span>{e && <span className="tag demo">{t('Demonstração')}</span>}</div><Abas valor={aba} mudar={setAba} itens={abas} /></div>
+    {aba === 'mapa' ? <Desenho x={x} noErro={e?.erro?.no} /> : <div className="fluxo-c">{e && <p className="aviso warn" style={{ marginBottom: 14 }}>{t('Exemplo de demonstração. Não são conversas reais.')}</p>}{aba === 'conversas' ? (e ? <Exemplos conversas={e.conversas} /> : <Chats x={x} ctx={ctx} />) : e ? (e.erro ? <ul className="lst"><li><div><b>{t(e.erro.texto)}</b><span className="mut sm">{t('Etapa: {0}', t(mapaDe(x.type).nos.find((n) => n.id === e.erro!.no)?.nome ?? ''))}</span></div><span className="tag bad">{t('Em aberto')}</span></li></ul> : <Vazio titulo={t('Tudo certo')} texto={t('Nenhum problema em aberto.')} />) : <Ocorrencias x={x} />}</div>}</Modal>;
+}
+function Desenho({ x, noErro }: { x: Dado; noErro?: string }) {
+  const m = mapaDe(x.type); const [sel, setSel] = useState(noErro ?? m.nos[0]!.id); const no = m.nos.find((n) => n.id === sel) ?? m.nos[0]!; const [z, setZ] = useState(1); const tela = useRef<HTMLDivElement>(null); const arrasta = useRef<{ x: number; y: number; l: number; t: number } | null>(null);
+  const topo = Math.min(...m.nos.map((n) => n.y)); const larg = Math.max(...m.nos.map((n) => n.x)) * DX + L + M * 2; const alt = (Math.max(...m.nos.map((n) => n.y)) - topo) * DY + A + M * 2; const px = (n: No) => ({ x: n.x * DX + M, y: (n.y - topo) * DY + M }); const ativa = x.status === 'active';
+  const caber = (min = 0.25) => { const w = tela.current?.clientWidth; if (w) setZ(Math.max(min, Math.min(1, w / larg))); };
+  // A janela só tem largura depois de aberta: mede quando ela aparece e quando muda de tamanho. No celular o mapa rola, para a letra não encolher.
+  useLayoutEffect(() => { const o = new ResizeObserver(() => caber(0.85)); o.observe(tela.current!); return () => o.disconnect(); }, []);
+  const pega = (e: PointerEvent<HTMLDivElement>) => { if (e.pointerType !== 'mouse' || (e.target as Element).closest('button')) return; const el = tela.current!; arrasta.current = { x: e.clientX, y: e.clientY, l: el.scrollLeft, t: el.scrollTop }; el.setPointerCapture(e.pointerId); };
+  const move = (e: PointerEvent<HTMLDivElement>) => { const a = arrasta.current; if (!a) return; tela.current!.scrollLeft = a.l - (e.clientX - a.x); tela.current!.scrollTop = a.t - (e.clientY - a.y); };
+  return <><div className="mapa-m"><div className="mapa" ref={tela} onPointerDown={pega} onPointerMove={move} onPointerUp={() => { arrasta.current = null; }} onPointerCancel={() => { arrasta.current = null; }}><div style={{ width: larg * z, height: alt * z, margin: 'auto' }}><div className={`mapa-z ${ativa ? 'anda' : ''}`} style={{ width: larg, height: alt, transform: `scale(${z})` }}>
+      <svg width={larg} height={alt} aria-hidden="true">{m.ligas.map(([de, para]) => { const a = px(m.nos.find((n) => n.id === de)!), b = px(m.nos.find((n) => n.id === para)!); const [x1, y1, x2, y2] = [a.x + L, a.y + A / 2, b.x, b.y + A / 2]; const c = Math.max(36, (x2 - x1) / 2); const d = `M${x1} ${y1}C${x1 + c} ${y1} ${x2 - c} ${y2} ${x2} ${y2}`; return <g key={de + para}><path className="fio" d={d} /><path className="pulso" d={d} pathLength={100} /></g>; })}</svg>
+      {m.ligas.filter((l) => l[2]).map(([de, para, r]) => { const a = px(m.nos.find((n) => n.id === de)!), b = px(m.nos.find((n) => n.id === para)!); return <span key={de + para} className="mapa-r" style={{ left: (a.x + L + b.x) / 2, top: (a.y + b.y + A) / 2 }}>{t(r!)}</span>; })}
+      {m.nos.map((n) => { const p = px(n); return <button key={n.id} type="button" aria-pressed={n.id === sel} className={`no ${n.tipo} ${n.id === noErro ? 'falha' : ''}`} style={{ left: p.x, top: p.y, width: L, height: A }} onClick={() => setSel(n.id)}><span className="no-i"><Ic n={n.icone} /></span><span><b>{t(n.nome)}</b><span className="mut">{n.id === noErro ? t('Com problema') : t(TIPO[n.tipo])}</span></span></button>; })}</div></div></div>
+      <div className="mapa-b"><button type="button" className="icb" aria-label={t('Diminuir')} onClick={() => setZ((v) => Math.max(0.25, v - 0.15))}><Ic n="menos" /></button><button type="button" className="icb" aria-label={t('Aumentar')} onClick={() => setZ((v) => Math.min(1.5, v + 0.15))}><Ic n="mais" /></button><button type="button" className="btn sec p" onClick={() => caber()}>{t('Ver tudo')}</button></div></div>
+    <div className="mapa-d" role="status"><span className={`no-i ${no.tipo}`}><Ic n={no.icone} /></span><div><b>{t(no.nome)}</b><p className="mut">{t(no.texto)}</p>{no.id === noErro && <p className="erro">{t(exemplo(x.type).erro!.texto)}</p>}</div></div></>;
+}
+function Exemplos({ conversas }: { conversas: ReturnType<typeof exemplo>['conversas'] }) {
+  const [i, setI] = useState(0); const c = conversas[i]; if (!c) return <Vazio titulo={t('Nenhuma conversa')} />;
+  return <div className="conversa"><div className="itens">{conversas.map((k, n) => <button key={k.nome} type="button" aria-current={n === i} onClick={() => setI(n)}><b>{t(k.nome)}</b><br /><span className="mut sm">{t(k.etapa)}</span></button>)}</div><div className="falas" tabIndex={0} aria-label={t('Conversa')}>{c.falas.map(([quem, s], n) => <div key={n} className={`fala ${quem === 'ia' ? 'eu' : ''}`}><span className="mut sm">{quem === 'ia' ? t('IA') : t('Contato')}</span><br />{t(s)}</div>)}</div></div>;
+}
+function Chats({ x, ctx }: { x: Dado; ctx: Ctx }) {
+  const de = useDados(`/api/orgs/${x.organization_id}/r/conversas?automation_id=${x.id}&limite=50`); const [sel, setSel] = useState('');
+  return <Estado de={de}>{(d) => { const c = d.itens.find((i: Dado) => i.id === sel) ?? d.itens[0]; return c ? <div className="conversa"><div className="itens">{d.itens.map((i: Dado) => <button key={i.id} type="button" aria-current={i.id === c.id} onClick={() => setSel(i.id)}><b>{i.contact_name ?? i.subject}</b><br /><span className="mut sm">{i.handled_by === 'ai' ? t('IA atendendo') : t('Com a equipe')}, {dataHora(i.last_message_at)}</span></button>)}</div><Fio key={c.id} nome="mensagens" org={x.organization_id} campo="conversation_id" id={c.id} titulo={t('Mensagens')} eu={ctx.eu} podeEscrever={false} /></div> : <Vazio titulo={t('Nenhuma conversa')} texto={t('As conversas em que esta automação atuar aparecem aqui.')} />; }}</Estado>;
+}

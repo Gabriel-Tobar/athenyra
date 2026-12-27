@@ -18,7 +18,9 @@ Diferenciais ainda não iniciados: Intelligence e Onboarding.
 
 ## Pontos em aberto
 
-- Aprovação de: barra lateral no quadro do cliente, listas de escolha próprias, menu Criar, alertas de criação, páginas organizadas pelo Proprietário e Relatórios. A migration `0008` ainda precisa ser aplicada no Supabase.
+- Aprovação de: barra lateral no quadro do cliente, listas de escolha próprias, menu Criar, alertas de criação, páginas organizadas pelo Proprietário e Relatórios.
+- Aprovação de: ficha do paciente, calendário próprio, follow-ups, financeiro da clínica e mapa das automações (migration `0011`).
+- WhatsApp com IA: escolher o provedor, o número e a IA. O sistema já recebe as mensagens por `/api/webhooks/mensagens`.
 - Aprovação do novo visual: tema escuro, agenda, idiomas, ver como cliente, amarelo, barra flutuante, quadros dos clientes e criação de conta. O aviso automático de conta nova ainda não existe; a fila aparece em Usuários e no Início.
 - Termos de uso reais para o aceite da criação de conta.
 - Diferença entre pausar e desativar. Hoje são só situações diferentes na tela.

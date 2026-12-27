@@ -2,9 +2,9 @@
 import { useEffect, useRef, useState } from 'react';
 import { AVISOS, linkWhatsapp, montar, VARIAVEIS, type Aviso } from '@/modules/avisos';
 import { local, t } from './idioma';
-import { Formulario, Lista, type Ctx } from './lista';
+import { Formulario, type Ctx } from './lista';
 import { Cab } from './modulos';
-import { Abas, Acao, api, avisar, Conta, data, dataHora, emPrevia, Estado, Etiqueta, Ic, num, ordem, useDados, Vazio, type Dado } from './ui';
+import { Abas, Acao, api, avisar, Conta, data, emPrevia, Estado, Etiqueta, Ic, num, ordem, useDados, Vazio, type Dado } from './ui';
 
 const SITUACAO: Record<string, string> = { scheduled: 'Agendada', confirmed: 'Confirmada', done: 'Realizada', no_show: 'Faltou', cancelled: 'Cancelada' };
 const hora = (v: string) => new Date(v).toLocaleTimeString(local(), { hour: '2-digit', minute: '2-digit' });
@@ -62,15 +62,4 @@ function CartaoAviso({ a, d, ctx, n, recarregar }: { a: Dado; d: Dado; ctx: Ctx;
     {info.campo && <div className="campo"><label htmlFor={`${id}-n`}>{t(info.campo)}</label><input id={`${id}-n`} type="number" min={1} max={60} value={f.amount} onChange={(e) => setF({ ...f, amount: e.target.value })} /></div>}
     <div className="campo"><label htmlFor={`${id}-t`}>{t('Mensagem')}</label><textarea id={`${id}-t`} ref={area} rows={5} maxLength={600} value={f.template} onChange={(e) => setF({ ...f, template: e.target.value })} /><div className="linha chips" role="group" aria-label={t('Inserir no texto')}>{VARIAVEIS.map((v) => <button key={v} type="button" className="tag" onClick={() => por(v)}>{v}</button>)}</div></div>
     <div className="bolha"><span className="mut sm">{t('Como o paciente recebe')}</span><p>{montar(f.template, { nome: 'Ana Souza', clinica: d.nome, inicio: exemplo, fuso: d.fuso })}</p></div><p className="mut sm">{t('Não escreva detalhes do tratamento: é informação de saúde.')}</p><div className="pe"><Acao className="btn" ok={t('Aviso salvo.')} fazer={salvar}>{t('Salvar')}</Acao></div></section>;
-}
-
-export function Pacientes({ ctx, titulo }: { ctx: Ctx; titulo: string }) {
-  const arq = useRef<HTMLInputElement>(null);
-  const importar = async (f: File, rec: () => void) => { try { const r = await api(`/api/orgs/${ctx.org}/acoes/importar-contatos`, 'POST', { csv: await f.text(), pacientes: true }); avisar(t('{0} importados, {1} ignorados.', r.importados, r.ignorados)); rec(); } catch (x) { avisar((x as Error).message); } };
-  return <><Cab titulo={titulo} texto={t('Cadastro e histórico de consultas de cada pessoa.')} /><Lista nome="pacientes" ctx={ctx} vazio={t('Adicione um paciente ou importe uma planilha CSV com as colunas nome, telefone, e-mail e data de nascimento.')} detalhe={(x) => <Historico x={x} ctx={ctx} />}
-    acoes={(rec) => ctx.pode['crm.transfer'] && <><input ref={arq} type="file" accept=".csv" hidden onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) void importar(f, rec); }} /><button className="btn sec" onClick={() => arq.current?.click()}>{t('Importar')}</button><a className="btn sec" href={`/api/orgs/${ctx.org}/exportar/pacientes`}>{t('Exportar')}</a></>} /></>;
-}
-function Historico({ x, ctx }: { x: Dado; ctx: Ctx }) {
-  const de = useDados(ctx.pode['agenda.view'] ? `/api/orgs/${ctx.org}/r/consultas?contact_id=${x.id}&limite=100` : null); if (!ctx.pode['agenda.view']) return null;
-  return <section style={{ marginTop: 22 }}><h3>{t('Histórico de consultas')}</h3><Estado de={de}>{(d) => { const n = (s: string) => d.itens.filter((c: Dado) => c.status === s).length; return d.itens.length ? <><p className="mut sm" style={{ margin: '4px 0 8px' }}>{t('{0} realizadas, {1} faltas, {2} canceladas', n('done'), n('no_show'), n('cancelled'))}</p><ul className="lst historico" tabIndex={0} aria-label={t('Histórico de consultas')}>{d.itens.map((c: Dado) => <li key={c.id}><div><b>{dataHora(c.starts_at)}</b><span className="mut sm">{c.assigned_to_name}</span></div><Etiqueta v={c.status} texto={t(SITUACAO[c.status]!)} /></li>)}</ul></> : <p className="mut sm">{t('Nenhuma consulta ainda.')}</p>; }}</Estado></section>;
 }

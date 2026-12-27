@@ -7,9 +7,12 @@ Primeira cliente: RaquiOdonto. **Objetivo único: reduzir faltas e horários vaz
 | Pedido | Onde está |
 |---|---|
 | Dois perfis | **Recepção** (Gerente) vê a clínica toda. **Dentista** (Colaborador) vê a própria agenda e os pacientes dela |
-| Pacientes | Página Pacientes: nome, telefone, nascimento e histórico de consultas. Importa e exporta CSV |
+| Pacientes | Página Pacientes, em quadros ou lista. Cada paciente tem uma ficha com dados, comentários, anotações e histórico de consultas. Importa e exporta CSV |
 | Agenda por dentista | Página Agenda: agendada, confirmada, realizada, faltou ou cancelada |
 | Relatórios | Página Relatórios: a equipe Athenyra envia, e a clínica vê ou baixa por nome, mês e semana |
+| Interessados | Página CRM: funil, cadastro manual e Follow-ups (quem ficou mais de dois dias sem contato ou tem retorno marcado) |
+| Financeiro da clínica | Página Financeiro: entradas, saídas, funcionários e salários. Só o Proprietário vê |
+| Automações | Quatro de demonstração, com mapa. O cliente pausa, retoma e acompanha |
 | Tela Hoje | Quem vem, quem não confirmou, horários que ficaram livres, faltas a remarcar e retornos |
 
 ## Avisos
@@ -27,12 +30,12 @@ Prazos e textos mudam em Hoje > Avisos, um por clínica.
 
 ## Fora por enquanto
 
-Prontuário, odontograma, orçamentos, financeiro da clínica, convênios e agendamento online pelo paciente.
+Prontuário, odontograma, orçamentos, convênios e agendamento online pelo paciente.
 
 ## LGPD
 
 - Cada clínica só alcança os próprios dados (RLS), e o dentista só os da própria agenda.
-- As fichas de paciente e de consulta não têm campo de observação, para dado de saúde não entrar por ali.
+- A ficha do paciente tem anotações e comentários livres, com aviso para não escrever detalhes do tratamento. A consulta continua sem campo de observação. **O aviso não impede: rever isso na revisão jurídica.**
 - As mensagens só aceitam nome, clínica, dia e hora. A tela avisa para não escrever detalhes de tratamento.
 - "Não quer receber mensagens" tira o botão de WhatsApp daquele paciente.
 - Antes de usar com pacientes reais: ambiente de produção separado, revisão jurídica e dados da empresa na política de privacidade.

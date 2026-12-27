@@ -2,7 +2,7 @@ import { z } from 'zod';
 import { decifrar } from '@/lib/cripto';
 import { rota } from '@/lib/rota';
 import { Erro } from '@/lib/erros';
-import { dashboardCliente, dashboardInterno, PROBLEMAS, problemas, relatorio } from '@/modules/indicadores';
+import { caixa, dashboardCliente, dashboardInterno, PROBLEMAS, problemas, relatorio } from '@/modules/indicadores';
 import { hoje } from '@/modules/hoje';
 import { validar } from '@/modules/servico';
 const lerCpf = (v: unknown, eu: string) => (v ? decifrar(String(v), `cpf:${eu}`) : null);
@@ -14,6 +14,7 @@ export const GET = rota<{ org: string }>(async ({ q, params: { org }, url, acess
     case 'dashboard': return todas ? dashboardInterno(q, dias) : dashboardCliente(q, org, dias);
     case 'problemas': return problemas(q, org, comoCliente);
     case 'hoje': if (todas) break; return hoje(q, org);
+    case 'caixa': { if (todas) break; const d = validar(z.object({ mes: z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/) }), Object.fromEntries(p)); return caixa(q, org, d.mes); }
     case 'modelos': return q(`select t.id,t.name nome,t.segment nicho,t.description descricao,t.content conteudo,t.updated_at,(select count(*) from client_accounts c where c.template_id=t.id) clientes from board_templates t order by t.name`);
     case 'contas': return q('select * from private.pending_accounts()');
     case 'relatorio': { const d = validar(periodo, Object.fromEntries(p)); return relatorio(q, org, d.de, d.ate); }
@@ -26,7 +27,7 @@ export const GET = rota<{ org: string }>(async ({ q, params: { org }, url, acess
     case 'funcionarios': if (!acesso.equipe) throw new Erro(403, 'Você não tem permissão.');
       return { membros: await q(`select p.id,p.full_name nome,p.email,s.role cargo,s.status situacao,s.created_at,(select coalesce(array_agg(a.organization_id),'{}') from staff_organization_access a where a.user_id=s.user_id) acessos from staff_members s join profiles p on p.id=s.user_id order by 2`),
         convites: await q(`select id,email,role cargo,expires_at from invitations where organization_id=$1 and status='pending' and expires_at>now()`, [acesso.interna]), clientes: await q(`select id,name nome from organizations where kind<>'internal' order by name`) };
-    case 'clientes': return q(`select coalesce(pr.n,0) problemas,(select count(*) from automations a where a.organization_id=o.id and a.status='active') automacoes_ativas,
+    case 'clientes': return q(`select coalesce(pr.n,0) problemas,(select count(*) from automations a where a.organization_id=o.id and a.status='active' and not a.demo) automacoes_ativas,
         (select count(*) from tasks k where k.organization_id=o.id and k.status<>'done') tarefas,(select count(*) from organization_members m where m.organization_id=o.id and m.status='active') pessoas,o.id,o.kind tipo,o.name nome,o.document documento,o.email,o.phone telefone,o.status situacao,o.created_at,(select count(*) from automations a where a.organization_id=o.id) automacoes,
         (select coalesce(f.segment,t.segment) from client_accounts f left join board_templates t on t.id=f.template_id where f.organization_id=o.id) nicho,
         case when private.staff_can('finance.view') then (select coalesce(sum(amount_cents),0) from subscriptions s where s.organization_id=o.id and s.status='active') end mensal,

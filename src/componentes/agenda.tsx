@@ -1,14 +1,13 @@
 'use client';
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type MouseEvent } from 'react';
+import { escreve, inicioGrade, mais, mesmo, zero } from './data';
 import { local, mensagem, t } from './idioma';
 import { Formulario, Lista, type Ctx } from './lista';
 import { temPacientes } from '@/modules/quadros';
 import { Abas, Acao, api, emPrevia, Estado, Ic, useDados, type Dado } from './ui';
 
 const ALTURA = 52; // uma hora, em pixels
-const zero = (d: Date) => { const x = new Date(d); x.setHours(0, 0, 0, 0); return x; }; const mais = (d: Date, n: number) => { const x = new Date(d); x.setDate(x.getDate() + n); return x; }; const mesmo = (a: Date, b: Date) => a.toDateString() === b.toDateString();
-const escreve = (d: Date, o: Intl.DateTimeFormatOptions) => d.toLocaleDateString(local(), o).replace(/^./, (l) => l.toUpperCase()); const hora = (d: Date) => d.toLocaleTimeString(local(), { hour: local() === 'pt-BR' ? '2-digit' : 'numeric', minute: '2-digit' }); const rotuloHora = (d: Date) => (local() === 'pt-BR' ? hora(d) : d.toLocaleTimeString(local(), { hour: 'numeric' }));
-const inicioGrade = (d: Date) => { const x = new Date(d.getFullYear(), d.getMonth(), 1); return mais(x, -x.getDay()); };
+const hora = (d: Date) => d.toLocaleTimeString(local(), { hour: local() === 'pt-BR' ? '2-digit' : 'numeric', minute: '2-digit' }); const rotuloHora = (d: Date) => (local() === 'pt-BR' ? hora(d) : d.toLocaleTimeString(local(), { hour: 'numeric' }));
 type Bloco = { x: Dado; de: number; ate: number; col: number; cols: number };
 /** Recorta os eventos no dia e põe lado a lado os que se sobrepõem. Tudo em minutos. */
 function arrumar(itens: Dado[], dia: Date): Bloco[] {
@@ -52,8 +51,7 @@ export function Agenda({ ctx }: { ctx: Ctx }) {
   const abrirEvento = (x: Dado) => { if (x._gcal && x.google_link) { window.open(x.google_link, '_blank', 'noopener'); } else if (!x._gcal) { setAberto(x); } };
   const dias = Array.from({ length: total }, (_, i) => mais(ini, i));
   return <div className="gc"><h1 className="sr">{t('Agenda')}</h1><aside className="gc-lado">{cria && <button className="btn gc-criar" onClick={() => abrirNovo(proxima())}><Ic n="mais" />{t('Criar')}</button>}<MiniMes base={base} escolher={(d) => { setBase(d); if (!cal) setAba('dia'); }} />
-      <fieldset className="gc-agendas"><legend>{adm ? t('Agendas') : clinica && ctx.painel?.cargos?.collaborator ? t(ctx.painel.cargos.collaborator) : t('Pessoas')}</legend>{agendas.map((a, i) => <label key={a.id} className={`e${i % 8}`}><input type="checkbox" checked={!ocultos.includes(a.id)} onChange={(e) => setOcultos((o) => (e.target.checked ? o.filter((x) => x !== a.id) : [...o, a.id]))} /><span>{a.nome}</span></label>)}{gcal?.conectado && <label className="gcal"><input type="checkbox" checked={!ocultos.includes('gcal')} onChange={(e) => setOcultos((o) => (e.target.checked ? o.filter((x) => x !== 'gcal') : [...o, 'gcal']))} /><span>{t('Google Calendar')}</span></label>}</fieldset>
-      {gcal && !gcal.conectado && <a className="btn sec" href={`/api/auth/google?org=${gcalOrg}`}><Ic n="agenda" />{t('Conectar Google Calendar')}</a>}</aside>
+      <fieldset className="gc-agendas"><legend>{adm ? t('Agendas') : clinica && ctx.painel?.cargos?.collaborator ? t(ctx.painel.cargos.collaborator) : t('Pessoas')}</legend>{agendas.map((a, i) => <label key={a.id} className={`e${i % 8}`}><input type="checkbox" checked={!ocultos.includes(a.id)} onChange={(e) => setOcultos((o) => (e.target.checked ? o.filter((x) => x !== a.id) : [...o, a.id]))} /><span>{a.nome}</span></label>)}{gcal?.conectado && <label className="gcal"><input type="checkbox" checked={!ocultos.includes('gcal')} onChange={(e) => setOcultos((o) => (e.target.checked ? o.filter((x) => x !== 'gcal') : [...o, 'gcal']))} /><span>{t('Google Calendar')}</span></label>}</fieldset></aside>
     <section className="card gc-quadro"><header className="gc-barra">{cal && <><button className="btn sec" onClick={() => setBase(zero(new Date()))}>{t('Hoje')}</button><button className="icb" aria-label={t('Anterior')} onClick={() => anda(-1)}><Ic n="antes" /></button><button className="icb" aria-label={t('Próximo')} onClick={() => anda(1)}><Ic n="depois" /></button></>}<h2>{cal ? escreve(base, aba === 'dia' ? { weekday: 'long', day: 'numeric', month: 'long' } : { month: 'long', year: 'numeric' }) : t('Agenda')}</h2><Abas rotulo={t('Visualização')} valor={aba} mudar={setAba} itens={[['dia', t('Dia')], ['semana', t('Semana')], ['mes', t('Mês')], ['lista', t('Lista')], ...(ctx.pode['agenda.edit'] === 'all' || gcal ? [['ajustes', t('Ajustes')] as const] : [])]} /></header>
       {gcalErro ? <p className="aviso bad" role="alert" style={{ margin: 12 }}>{gcalErro}</p> : volta === 'conectado' && gcal?.conectado && <p className="aviso ok" role="status" style={{ margin: 12 }}>{t('Google Calendar conectado.')}</p>}
       {cal && <Estado de={de}>{(d) => <>{d.total > d.itens.length && <p className="aviso warn" style={{ margin: 12 }}>{t('Há eventos demais neste período. Veja todos em Lista.')}</p>}{aba === 'mes'

@@ -38,7 +38,7 @@ Status: implementado em `supabase/migrations`, que é a fonte exata dos campos.
 | Fase | Tabelas |
 |---|---|
 | 4, Gestão | `client_accounts`, `client_notes`, `contracts`, `documents` |
-| 5, CRM | `contacts`, `pipelines`, `pipeline_stages`, `deals`, `interactions`, `custom_fields`, `loss_reasons` |
+| 5, CRM | `contacts`, `pipelines`, `pipeline_stages`, `deals` (`next_contact_on`, `last_contact_at`), `interactions`, `custom_fields`, `loss_reasons` |
 | 5, Agenda | `appointments`, `business_hours`, `calendar_blocks`, `google_calendar_connections` (uma por pessoa e empresa; só a própria pessoa lê, com tokens cifrados) |
 | 5, Tarefas | `projects`, `tasks`, `task_comments` |
 | 5, Avisos | `notifications` |
@@ -67,10 +67,17 @@ A própria Athenyra é uma organização. Por isso, o CRM, a agenda e as tarefas
 
 ## Clínicas e modelos
 
-- **Paciente** é um `contacts` com `kind = 'customer'`, `birth_date` e `no_messages`. **Consulta** é um `appointments`. Não há tabela com dado de saúde.
+- **Paciente** é um `contacts` com `kind = 'customer'`, `birth_date` e `no_messages`. **Consulta** é um `appointments`. Não há tabela com dado de saúde. A ficha tem anotações (`contacts.notes`) e comentários livres, e a tela avisa para não escrever detalhes do tratamento.
 - Marcar `no_show` cria uma tarefa ligada por `tasks.appointment_id`, uma por consulta. Corrigir a situação conclui a tarefa.
 - `organizations.baseline_no_show` guarda a taxa de faltas de antes do sistema.
 - `board_templates` não pertence a nenhuma organização e só a equipe Athenyra lê. `private.save_template` copia páginas, funis, motivos, campos, horários, avisos e automações. `private.apply_template` só acrescenta em cliente que já existe; em cliente criado na mesma operação, substitui o padrão.
+
+## Financeiro da empresa
+
+- `employees`: funcionários, salário e dia do pagamento. Não têm login.
+- `cash_entries`: entradas (`in`) e saídas (`out`), em centavos. Sem `settled_on`, está em aberto.
+- `private.generate_payroll` cria os salários do mês, sem repetir quem já tem.
+- Só lê quem tem `cash.view` na empresa toda. Não se mistura com `invoices`, a cobrança da Athenyra.
 
 ## Relatórios e alertas
 

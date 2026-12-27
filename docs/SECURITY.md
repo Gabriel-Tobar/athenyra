@@ -15,7 +15,7 @@
 - **Conta criada na tela de login:** nasce sem vínculo com nenhuma organização e não vê dado algum. Só Super Admin e Administrador, com 2FA, veem a fila e liberam para um cliente, e só contas com e-mail confirmado.
 - **CPF da pessoa:** fica em `profile_documents`, que só ela lê. Colegas e equipe interna não veem, e a auditoria não guarda o número. É cifrado antes de chegar ao banco, e a chave fica só no servidor.
 - **Troca de e-mail:** pede a senha atual e só vale depois de abrir o link enviado ao endereço novo.
-- **Tipo de conta:** o banco recusa mudança de cargo, ou convite acima de Colaborador, feito por quem não é da equipe.
+- **Tipo de conta:** o banco recusa mudança de cargo, ou qualquer convite, feito por quem não é da equipe.
 - **Ver como cliente:** o acesso continua sendo o do administrador; o servidor retira documentos internos, detalhes técnicos e dados da equipe. O bloqueio de alterações é da tela, para evitar enganos: não é uma barreira de segurança contra o próprio administrador.
 - **Webhook:** assinatura HMAC, validade de 5 minutos e proteção contra repetição.
 - **Credenciais de integrações:** AES-256-GCM, sem leitura pela tela.

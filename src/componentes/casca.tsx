@@ -4,9 +4,11 @@ import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 
 import type { Item } from '@/modules/menus';
 import type { Ctx } from './lista';
 import { Agenda } from './agenda';
-import { Hoje, Pacientes } from './clinica';
+import { Hoje } from './clinica';
 import { Criar } from './criar';
 import { aviso, t, usePronto } from './idioma';
+import { Caixa } from './caixa';
+import { Pacientes } from './pacientes';
 import * as M from './modulos';
 import * as P from './paineis';
 import { Relatorios } from './relatorios';
@@ -40,7 +42,7 @@ export function Conteudo({ ctx, atual, titulo: chave, nome, temMfa, negado, quad
   const titulo = t(chave); const adm = !!ctx.equipe; const todas = adm ? { ...ctx, org: 'todas' } : ctx;
   switch (atual) {
     case 'clientes': return quadro ? <P.Cliente ctx={{ ...ctx, org: quadro.id, pode: quadro.pode, painel: quadro.painel }} /> : <P.Clientes ctx={ctx} />;
-    case 'hoje': return <Hoje ctx={ctx} titulo={titulo} />; case 'pacientes': return <Pacientes ctx={ctx} titulo={titulo} />;
+    case 'hoje': return <Hoje ctx={ctx} titulo={titulo} />; case 'pacientes': return <Pacientes ctx={ctx} titulo={titulo} />; case 'caixa': return <Caixa ctx={ctx} titulo={titulo} />;
     case 'automacoes': return <P.Automacoes ctx={todas} />; case 'crm': return <M.Crm ctx={ctx} titulo={titulo} />; case 'conversas': return <M.Conversas ctx={ctx} titulo={titulo} />; case 'agenda': return <Agenda ctx={ctx} />; case 'tarefas': return <M.Tarefas ctx={ctx} />;
     case 'equipe': return <P.Equipe ctx={ctx} />; case 'usuarios': return <P.Equipe ctx={ctx} interna />; case 'relatorios': return <Relatorios ctx={ctx} titulo={titulo} />; case 'documentos': return <><M.Cab titulo={titulo} /><M.Documentos ctx={ctx} /></>;
     case 'notificacoes': return <><M.Cab titulo={titulo} /><section className="card"><M.Notificacoes org={todas.org} acoes={ctx.org} /></section></>; case 'suporte': return <M.Suporte ctx={ctx} titulo={titulo} />; case 'financeiro': return <M.Financeiro ctx={todas} />;

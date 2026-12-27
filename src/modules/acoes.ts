@@ -67,6 +67,20 @@ export const ACOES: Record<string, (dados: unknown, c: Ctx) => Promise<unknown>>
   'gerar-cobrancas': acao(z.strictObject({ mes: z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/) }), async (d, { q }) => (await q('select private.generate_invoices($1) criadas', [d.mes + '-01']))[0]),
   'ler-notificacoes': acao(z.strictObject({}), (_, { q }) => q('update notifications set read_at=now() where read_at is null')),
   'pedido-lgpd': acao(z.strictObject({ tipo: z.enum(['export', 'delete']) }), (d, { q }) => q('insert into data_requests (kind) values ($1)', [d.tipo])),
+  /** Interessado novo: contato e oportunidade de uma vez, na primeira etapa do funil. */
+  'novo-lead': acao(z.strictObject({ nome: z.string().trim().min(2, 'Preencha o nome').max(160), telefone: z.string().trim().regex(/^[\d\s()+-]{8,20}$/, 'Telefone inválido'), origem: z.string().trim().max(160).optional(), anotacao: z.string().trim().max(5000).optional() }), async (d, { q, org }) => {
+    const [e] = await q<{ id: string; pipeline_id: string }>('select e.id, e.pipeline_id from pipeline_stages e join pipelines p on p.id=e.pipeline_id where e.organization_id=$1 order by p.position, p.created_at, e.position, e.created_at limit 1', [org]); if (!e) throw new Erro(409, 'Crie um funil com pelo menos uma etapa em Ajustes.');
+    const [c] = await q<{ id: string }>('insert into contacts (organization_id,name,phone,source) values ($1,$2,$3,$4) returning id', [org, d.nome, d.telefone, d.origem || null]);
+    const [o] = await q<{ id: string }>('insert into deals (organization_id,title,contact_id,pipeline_id,stage_id) values ($1,$2,$3,$4,$5) returning id', [org, d.nome, c!.id, e.pipeline_id, e.id]);
+    if (d.anotacao) await q('insert into interactions (organization_id,contact_id,body) values ($1,$2,$3)', [org, c!.id, d.anotacao]); return o;
+  }),
+  /** Registra que alguém falou com o interessado e, se quiser, marca o próximo contato. */
+  'follow-up': acao(z.strictObject({ id, anotacao: z.string().trim().max(5000), proximo: z.union([z.literal(''), z.iso.date('Data inválida')]) }), async (d, { q, org }) => {
+    const [x] = await q<{ contact_id: string | null }>('update deals set next_contact_on=$3, last_contact_at=now() where id=$1 and organization_id=$2 returning contact_id', [d.id, org, d.proximo || null]); if (!x) throw new Erro(403, 'Você não tem permissão para esta ação.');
+    if (d.anotacao && x.contact_id) await q(`insert into interactions (organization_id,contact_id,kind,body) values ($1,$2,'message',$3)`, [org, x.contact_id, d.anotacao]);
+  }),
+  'gerar-salarios': acao(z.strictObject({ mes: z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/) }), async (d, { q, org }) => (await q('select private.generate_payroll($1,$2) criados', [org, d.mes + '-01']))[0]),
+  'quitar': acao(z.strictObject({ id, em: z.iso.date('Data inválida') }), async (d, { q, org }) => { if (!(await q('update cash_entries set settled_on=$3 where id=$1 and organization_id=$2 and settled_on is null returning id', [d.id, org, d.em])).length) throw new Erro(403, 'Você não tem permissão para esta ação.'); }),
   'distribuir': acao(z.strictObject({}), async (_, { q, org }) => {
     const gente = await q<{ user_id: string }>(`select user_id from organization_members where organization_id=$1 and status='active' and role<>'owner' order by user_id`, [org]);
     if (!gente.length) throw new Erro(409, 'Não há gerentes ou colaboradores para receber os leads.');

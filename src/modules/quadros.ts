@@ -6,13 +6,13 @@ export type Painel = { paginas: { id: string; nome?: string; oculta?: boolean }[
 /** Mesma página, nomes diferentes nos dois lados. */
 const NO_QUADRO: Record<string, string> = { dashboard: 'geral', equipe: 'pessoas', suporte: 'chamados' };
 /** Só entram quando alguém escolhe: quem não personalizou continua como estava. */
-const OPCIONAIS = ['hoje', 'pacientes'];
+const OPCIONAIS = ['hoje', 'pacientes', 'caixa'];
 /** Páginas pessoais do cliente e seções que são da Athenyra: sempre aparecem. */
 const FIXAS = ['perfil', 'configuracoes', 'notificacoes', 'financeiro', 'cadastro'];
 /** Mais que isto não cabe na barra do celular; o resto vai para o menu do perfil. */
-const NA_BARRA = 7;
+const NA_BARRA = 8;
 
-export const PAGINAS: (readonly [id: string, nome: string, icone: string])[] = [['hoje', 'Hoje', 'sol'], ['dashboard', 'Página inicial', 'painel'], ['agenda', 'Agenda', 'agenda'], ['pacientes', 'Pacientes', 'pessoa'], ['crm', 'CRM Comercial', 'funil'], ['conversas', 'Conversas', 'chat'], ['tarefas', 'Tarefas e projetos', 'tarefa'], ['automacoes', 'Automações', 'raio'], ['relatorios', 'Relatórios', 'graf'], ['documentos', 'Documentos', 'doc'], ['equipe', 'Minha equipe', 'equipe'], ['suporte', 'Suporte', 'ajuda'], ['integracoes', 'Integrações', 'plug']];
+export const PAGINAS: (readonly [id: string, nome: string, icone: string])[] = [['hoje', 'Hoje', 'sol'], ['dashboard', 'Página inicial', 'painel'], ['agenda', 'Agenda', 'agenda'], ['pacientes', 'Pacientes', 'pessoa'], ['crm', 'CRM Comercial', 'funil'], ['conversas', 'Conversas', 'chat'], ['tarefas', 'Tarefas e projetos', 'tarefa'], ['automacoes', 'Automações', 'raio'], ['caixa', 'Financeiro', 'moeda'], ['relatorios', 'Relatórios', 'graf'], ['documentos', 'Documentos', 'doc'], ['equipe', 'Minha equipe', 'equipe'], ['suporte', 'Suporte', 'ajuda'], ['integracoes', 'Integrações', 'plug']];
 const nome = z.string().trim().max(24, 'Máximo de 24 caracteres');
 export const ESQUEMA = z.strictObject({
   paginas: z.array(z.strictObject({ id: z.string().refine((v) => PAGINAS.some((p) => p[0] === v), 'Página inválida'), nome: nome.optional(), oculta: z.boolean().optional() })).min(1, 'Escolha pelo menos uma página').max(PAGINAS.length)

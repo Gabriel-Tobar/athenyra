@@ -10,7 +10,9 @@ Status: implementada em `supabase/migrations/0003_permissoes.sql`. São os valor
 |---|:-:|:-:|:-:|
 | Dashboard | V | V | P |
 | Automações: ver, estatísticas e ocorrências | V | V | – |
-| Automações: ativar, pausar e desativar | Sim | Sim | – |
+| Automações: pausar e retomar | Sim | Sim | – |
+| Automações: desativar e religar | – | – | – |
+| Financeiro da empresa (entradas, saídas, funcionários) | T | – | – |
 | CRM Comercial | T | T | P |
 | CRM: importar e exportar | Sim | Sim | – |
 | Central de conversas | T | T | P |
@@ -41,7 +43,8 @@ Importar do n8n, editar, excluir e ver o fluxo técnico: **nenhum cargo de clien
 | Agenda, tarefas e projetos | T | T | P | P |
 | Usuários e permissões | T | E | – | – |
 | Relatórios, dentro do quadro de cada cliente | T | T | V | – |
-| Financeiro | T | E | – | – |
+| Financeiro (assinatura e cobranças) | T | E | – | – |
+| Financeiro do cliente, dentro do quadro | T | T | – | – |
 | Integrações | T | V | E | – |
 | Agentes de IA | T | V | T | – |
 | Logs e auditoria | V | V | – | – |
@@ -57,7 +60,7 @@ O dashboard mostra só os indicadores que o cargo pode ver. Exemplo: o Atendente
 5. Todo acesso da equipe interna a dados de clientes exige 2FA e fica registrado.
 6. Ninguém edita nem apaga logs de auditoria, nem o Super Admin.
 7. Quem cria a própria conta não acessa nada até um Super Admin ou Administrador liberar para um cliente.
-8. **Tipo de conta:** só a equipe Athenyra muda o cargo de alguém. Proprietário e Gerente convidam apenas como Colaborador, bloqueiam, removem e ajustam permissões individuais.
+8. **Tipo de conta:** só a equipe Athenyra muda o cargo de alguém. **Só a equipe Athenyra gera convites.** Proprietário e Gerente bloqueiam, removem e ajustam permissões individuais.
 9. **Ver como cliente:** só Super Admin e Administrador, como Proprietário ou Gerente. Mostra os mesmos botões do cliente, mas não grava nada. Cada abertura fica registrada.
 10. Pacientes e clientes finais são contatos: não têm login. Cada empresa vê só os seus, e o Colaborador só os que estão sob a sua responsabilidade.
     Exceção: o Colaborador também vê, sem alterar, o cadastro de quem está na agenda dele.

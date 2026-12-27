@@ -8,7 +8,7 @@ export async function dashboardCliente(q: Consulta, org: string, dias: number) {
     ${contar('deals', 'closed_at', `and status='won'`)} conversoes, ${antes('deals', 'closed_at', `and status='won'`)} conversoes_antes, ${contar('appointments', 'created_at')} agendamentos, ${antes('appointments', 'created_at')} agendamentos_antes,
     ${contar('conversations', 'created_at')} atendimentos, ${antes('conversations', 'created_at')} atendimentos_antes, ${contar('automation_runs', 'started_at')} execucoes, ${contar('automation_runs', 'started_at', 'and success')} execucoes_ok,
     (select count(*) from tasks where organization_id=$1 and status<>'done') tarefas, (select count(*) from automation_errors where organization_id=$1 and resolved_at is null) ocorrencias,
-    (select count(*) from automations where organization_id=$1 and status='active') automacoes_ativas, (select count(*) from automations where organization_id=$1 and status<>'active') automacoes_inativas,
+    (select count(*) from automations where organization_id=$1 and status='active' and not demo) automacoes_ativas, (select count(*) from automations where organization_id=$1 and status<>'active' and not demo) automacoes_inativas,
     (select coalesce(sum(a.minutes_saved),0)::float/60 from automation_runs e join automations a on a.id=e.automation_id where e.organization_id=$1 and e.success and e.started_at>now()-make_interval(days=>$2)) horas`, [org, dias]);
   const serie = await q(`select d::date::text dia, count(c.id) filter (where c.handled_by='ai') a, count(c.id) filter (where c.handled_by='human') b
     from organizations o, generate_series((now() at time zone o.timezone)::date-($2::int-1),(now() at time zone o.timezone)::date,'1 day') d
@@ -25,7 +25,7 @@ export const PROBLEMAS = `select 'automacoes' aba, a.name titulo, count(*) n, a.
 export const problemas = (q: Consulta, org: string, comoCliente = false) => q(`select p.*, o.name cliente from (${PROBLEMAS}) p join organizations o on o.id=p.organization_id where o.kind<>'internal' and ($1::text='todas' or p.organization_id::text=$1::text) and (not $2::boolean or p.aba in ('automacoes','chamados')) order by em desc limit 50`, [org, comoCliente]);
 export async function dashboardInterno(q: Consulta, dias: number) {
   const [n] = await q(`select (select count(*) from organizations where kind<>'internal' and status='active') clientes, (select count(*) from organizations where kind<>'internal' and status<>'active') inativos,
-    (select count(*) from profiles) usuarios, (select count(*) from automations where status='active') automacoes, (select count(*) from automations) automacoes_total,
+    (select count(*) from profiles) usuarios, (select count(*) from automations where status='active' and not demo) automacoes, (select count(*) from automations where not demo) automacoes_total,
     (select count(*) from automation_runs where started_at>now()-make_interval(days=>$1)) execucoes, (select count(*) from automation_runs where success and started_at>now()-make_interval(days=>$1)) execucoes_ok,
     (select count(*) from tickets where status not in ('resolved','closed')) chamados,
     (select count(*) from automation_errors where resolved_at is null) ocorrencias,
@@ -38,6 +38,15 @@ export async function dashboardInterno(q: Consulta, dias: number) {
   const serie = await q(`select d::date::text dia, count(e.id) filter (where e.success) a, count(e.id) filter (where not e.success) b from generate_series((now() at time zone 'America/Sao_Paulo')::date-($1::int-1),(now() at time zone 'America/Sao_Paulo')::date,'1 day') d
     left join automation_runs e on (e.started_at at time zone 'America/Sao_Paulo')::date=d::date group by d order by d`, [dias]);
   return { numeros: n, serie, nomes: ['Com sucesso', 'Com falha'], titulo: 'Execuções das automações' };
+}
+/** Financeiro da empresa cliente em um mês. Recebido e pago contam pela data em que o dinheiro entrou ou saiu. */
+export async function caixa(q: Consulta, org: string, mes: string) {
+  const v = [org, mes + '-01']; const doMes = (col: string) => `${col}>=$2::date and ${col}<$2::date + interval '1 month'`; const soma = (kind: string, onde: string) => `coalesce(sum(amount_cents) filter (where kind='${kind}' and ${onde}),0)::bigint`; const aberto = `settled_on is null and due_date<$2::date + interval '1 month'`;
+  const [n] = await q(`select ${soma('in', doMes('settled_on'))} recebido, ${soma('out', doMes('settled_on'))} pago, ${soma('in', aberto)} a_receber, ${soma('out', aberto)} a_pagar, count(*) filter (where settled_on is null and due_date<current_date) atrasados from cash_entries where organization_id=$1`, v);
+  return { numeros: n, categorias: await q(`select kind, category, sum(amount_cents)::bigint total from cash_entries where organization_id=$1 and ${doMes('settled_on')} group by 1,2 order by 3 desc`, v),
+    meses: await q(`select to_char(m,'YYYY-MM') mes, ${soma('in', 'true')} entrou, ${soma('out', 'true')} saiu from generate_series($2::date - interval '5 months',$2::date,interval '1 month') m left join cash_entries e on e.organization_id=$1 and e.settled_on>=m and e.settled_on<m + interval '1 month' group by m order by m`, v),
+    abertos: await q(`select t.id,t.kind,t.description,t.amount_cents,t.due_date,(t.due_date<current_date) atrasado,(select name from contacts x where x.id=t.contact_id) contact_name from cash_entries t where t.organization_id=$1 and ${aberto} order by t.due_date,t.id limit 100`, v),
+    equipe: (await q('select count(*) pessoas, coalesce(sum(salary_cents),0)::bigint folha from employees where organization_id=$1 and active', [org]))[0] };
 }
 type Bloco = { titulo: string; colunas: string[]; dinheiro?: number[]; linhas: unknown[][] };
 export async function relatorio(q: Consulta, org: string, de: string, ate: string): Promise<Bloco[]> {

@@ -21,6 +21,7 @@ const ex: Record<string, (org: string, r: Record<string, string>) => Record<stri
   automation_errors: (_, r) => ({ run_id: r.automation_runs, automation_id: r.automations, message: 'x' }), automation_error_details: (_, r) => ({ error_id: r.automation_errors, detail: 'segredo técnico' }),
   integrations: () => ({ kind: 'n8n', name: 'x' }), integration_secrets: (_, r) => ({ integration_id: r.integrations, ciphertext: 'x' }), ai_agents: () => ({ name: 'x' }),
   client_boards: () => ({ config: { paginas: [{ id: 'agenda' }] } }), reminders: () => ({ kind: 'confirm', template: 'x' }), reminder_sends: (_, r) => ({ appointment_id: r.appointments, kind: 'confirm' }),
+  employees: () => ({ name: 'x' }), cash_entries: () => ({ kind: 'in', description: 'x', amount_cents: 100 }),
   notifications: () => ({ user_id: u.donoB, title: 'x' }),
   google_calendar_connections: () => ({ user_id: u.donoB, access_token: 'x', refresh_token: 'x', token_expires_at: '2026-01-01', google_email: 'x@x.com' }),
 };
@@ -57,7 +58,7 @@ describe('estrutura', () => {
   });
   it('a aplicação sozinha não lê tabelas e só chama as funções previstas', async () => {
     await expect(b.app.query('select * from contacts')).rejects.toMatchObject({ code: '42501' });
-    const f = await b.sql(`select p.proname from pg_proc p where p.pronamespace='private'::regnamespace and (has_function_privilege('anon',p.oid,'execute') or (has_function_privilege('authenticated',p.oid,'execute') and p.proname in ('ingest_run','rate_limit','log_security','read_invitation','bootstrap_super_admin','notify')))`);
+    const f = await b.sql(`select p.proname from pg_proc p where p.pronamespace='private'::regnamespace and (has_function_privilege('anon',p.oid,'execute') or (has_function_privilege('authenticated',p.oid,'execute') and p.proname in ('ingest_run','ingest_message','rate_limit','log_security','read_invitation','bootstrap_super_admin','notify')))`);
     expect(f).toEqual([]);
   });
 });
@@ -135,7 +136,7 @@ describe('cargos', () => {
     for (const q of ['donoA', 'gerente', 'espec', 'atend']) await expect(mudar(q, 'manager'), q).rejects.toMatchObject({ code: '42501' }); await expect(mudar('super', 'manager', 'active', 'aal1')).rejects.toMatchObject({ code: '42501' }); expect((await cargo()).role).toBe('collaborator');
     await mudar('donoA', 'collaborator', 'blocked'); expect((await cargo()).status).toBe('blocked'); await mudar('donoA', 'collaborator'); await mudar('super', 'manager'); expect((await cargo()).role).toBe('manager'); await mudar('super', 'collaborator');
     const convidar = (quem: string, c: string, aal = 'aal2') => b.como(u[quem]!, `select private.create_invitation($1,$2,$3,$4)`, [o.a, `${quem}-${c}@teste.com`, c, `${quem}${c}`], aal);
-    for (const c of ['manager', 'owner']) await expect(convidar('donoA', c), c).rejects.toMatchObject({ code: '42501' }); await convidar('donoA', 'collaborator'); for (const c of ['manager', 'owner']) await convidar('super', c);
+    for (const q of ['donoA', 'gerente']) for (const c of ['collaborator', 'manager', 'owner']) await expect(convidar(q, c), q + c).rejects.toMatchObject({ code: '42501' }); for (const c of ['collaborator', 'manager', 'owner']) await convidar('super', c);
   });
   it('CPF: só a própria pessoa lê e grava', async () => {
     const doc = (quem: string, sql: string, v: unknown[] = [], aal = 'aal1') => b.como(u[quem]!, sql, v, aal); await doc('colab', `insert into profile_documents (cpf) values ('v1.a.b.c')`); expect((await doc('colab', 'select cpf from profile_documents')).rows).toEqual([{ cpf: 'v1.a.b.c' }]); await expect(doc('colab', `update profile_documents set cpf='52998224725'`)).rejects.toMatchObject({ code: '23514' }); // CPF legível é recusado
@@ -184,6 +185,30 @@ describe('relatórios, alertas e páginas do cliente', () => {
   });
 });
 
+describe('financeiro da empresa, automações e mensagens', () => {
+  it('caixa e salários: só o proprietário e a administração; liberar "só o próprio" não mostra nada', async () => {
+    await b.como(u.donoA!, `insert into employees (organization_id,name,salary_cents) values ($1,'Ana',200000),($1,'Sem salário',0)`, [o.a]); const ver = async (q: string, aal = 'aal2') => (await b.como(u[q]!, 'select 1 from employees where organization_id=$1', [o.a], aal)).rowCount;
+    expect([await ver('donoA'), await ver('super'), await ver('gerente'), await ver('colab'), await ver('donoB'), await ver('espec'), await ver('super', 'aal1')]).toEqual([2, 2, 0, 0, 0, 0, 0]);
+    const dar = (s: string | null) => b.como(u.donoA!, 'select private.set_member_permission($1,$2,$3,$4)', [o.a, u.gerente, 'cash.view', s]); await dar('own'); expect(await ver('gerente')).toBe(0); await dar('all'); expect(await ver('gerente')).toBe(2); await dar(null);
+    const folha = async (q: string) => (await b.como(u[q]!, `select private.generate_payroll($1,'2026-03-15') n`, [o.a], 'aal2')).rows[0].n; for (const q of ['gerente', 'colab', 'donoB', 'atend']) await expect(folha(q), q).rejects.toMatchObject({ code: '42501' });
+    expect([await folha('donoA'), await folha('donoA')]).toEqual([1, 0]); expect((await b.sql('select due_date::text d, kind, amount_cents::int v from cash_entries where organization_id=$1', [o.a]))).toEqual([{ d: '2026-03-05', kind: 'out', v: 200000 }]);
+    await expect(b.como(u.donoA!, `insert into cash_entries (organization_id,kind,description,amount_cents,employee_id) values ($1,'out','x',1,$2)`, [o.a, linhas.employees])).rejects.toMatchObject({ code: '23503' });
+  });
+  it('automação: o cliente pausa e volta; desativar e religar é da equipe', async () => {
+    const a = (await b.sql(`insert into automations (organization_id,name,status) values ($1,'Pausa','active') returning id`, [o.a]))[0].id; const por = (q: string, s: string) => b.como(u[q]!, 'select private.set_automation_status($1,$2)', [a, s], 'aal2');
+    await por('donoA', 'paused'); await por('gerente', 'active'); for (const q of ['colab', 'donoB']) await expect(por(q, 'paused'), q).rejects.toMatchObject({ code: '42501' }); await expect(por('donoA', 'disabled')).rejects.toMatchObject({ code: '42501' }); await por('super', 'disabled'); await expect(por('donoA', 'active')).rejects.toMatchObject({ code: '42501' }); await por('super', 'active');
+  });
+  it('mensagem cria um interessado só, move a etapa e para quando a equipe assume', async () => {
+    const a = (await b.sql(`insert into automations (organization_id,name,status) values ($1,'Chat','active') returning id`, [o.a]))[0].id; let n = 0; const manda = async (tel: string, autor = 'contact', etapa: string | null = null, ev = `evento-${++n}`, auto = a) => (await b.app.query('select private.ingest_message($1,$2,$3,$4,$5,$6,$7) r', [ev, auto, tel, 'Lia', autor, 'Oi', etapa])).rows[0].r;
+    const r = await manda('5511987654321'); expect(r).toMatchObject({ novo: true, responder: true, etapa: 'Novo' }); expect(await manda('5511987654321', 'contact', null, 'evento-1')).toEqual({ novo: false, responder: false });
+    expect(await manda('(11) 8765-4321', 'ai', 'proposta')).toMatchObject({ etapa: 'Proposta', conversa: r.conversa }); const achou = await b.sql(`select c.id, c.source, c.organization_id o, (select count(*)::int from deals d where d.contact_id=c.id) d from contacts c where c.name='Lia'`); expect(achou).toMatchObject([{ source: 'WhatsApp', o: o.a, d: 1 }]);
+    await expect(manda('5511987654321', 'ai', 'Etapa que não existe')).rejects.toMatchObject({ code: '23514' }); await expect(manda('123')).rejects.toMatchObject({ code: '23514' }); await expect(b.como(u.donoA!, `select private.ingest_message('evento-x',$1,'5511987654321','x','ai','x',null)`, [a])).rejects.toMatchObject({ code: '42501' });
+    expect((await b.sql(`select user_id from notifications where title='Novo lead pelo WhatsApp: Lia'`)).length).toBe(2); await b.sql(`update deals set last_contact_at=now()-interval '5 days' where contact_id=$1`, [achou[0].id]); await b.como(u.donoA!, `insert into messages (organization_id,conversation_id,body) values ($1,$2,'Oi, aqui é a Ana')`, [o.a, r.conversa]);
+    expect((await b.sql(`select last_contact_at>now()-interval '1 minute' ok from deals where contact_id=$1`, [achou[0].id]))[0].ok).toBe(true); expect((await manda('5511987654321')).responder).toBe(false); await b.sql(`update automations set status='paused' where id=$1`, [a]); expect((await manda('5521999990000')).responder).toBe(false);
+    await b.sql('update automations set demo=true where id=$1', [a]); await expect(manda('5511987654321')).rejects.toMatchObject({ code: '23514' }); await b.sql(`insert into contacts (organization_id,name,phone,kind) values ($1,'Já paciente','(11) 97777-6666','customer')`, [o.a]); await b.sql('update automations set demo=false where id=$1', [a]); expect((await manda('5511977776666')).etapa).toBeNull();
+  });
+});
+
 describe('quadros, modelos e clínica', () => {
   const quadro = (paginas: string[]) => JSON.stringify({ paginas: paginas.map((id) => ({ id })), cargos: { manager: 'Recepção', collaborator: 'Dentista' } });
   it('só a equipe com permissão personaliza; o cliente apenas lê o próprio quadro', async () => {
@@ -225,7 +250,7 @@ describe('quadros, modelos e clínica', () => {
 
 describe('regras', () => {
   it('convite: só o e-mail convidado aceita, uma vez', async () => {
-    await b.como(u.gerente!, `select private.create_invitation($1,'ninguem@teste.com','collaborator','hash1')`, [o.a]);
+    await b.como(u.super!, `select private.create_invitation($1,'ninguem@teste.com','collaborator','hash1')`, [o.a], 'aal2');
     await expect(b.como(u.gerente!, `select private.create_invitation($1,'z@teste.com','owner','h2')`, [o.a])).rejects.toMatchObject({ code: '42501' });
     await expect(b.como(u.donoB!, `select private.accept_invitation('hash1')`)).rejects.toMatchObject({ code: '42501' });
     await b.como(u.ninguem!, `select private.accept_invitation('hash1')`);
